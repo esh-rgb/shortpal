@@ -925,8 +925,8 @@ class StudioTests(unittest.TestCase):
         png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
         jpg = b"\xff\xd8\xff\xe0" + b"\x00" * 64
         webp = b"RIFF" + b"\x00\x00\x00\x00" + b"WEBP" + b"\x00" * 64
-        svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)<\/script></svg>'
-        html = b"<html><body><script>alert(1)<\/script></body></html>"
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+        html = b"<html><body><script>alert(1)</script></body></html>"
         for data, ext in ((png, "png"), (jpg, "jpg"), (webp, "webp")):
             code, _, body = self.admin("POST", "/api/admin/logo", None)
             r = urllib.request.Request(self.base + "/api/admin/logo", data=data, method="POST",
