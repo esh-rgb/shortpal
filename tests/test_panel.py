@@ -302,6 +302,21 @@ class PanelTests(unittest.TestCase):
                            input=json.dumps(hook), capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual((p.returncode, p.stdout), (0, ""))
 
+    def test_oversized_body_closes_connection(self):
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as s:
+            s.sendall(("POST /api/hooks/event HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\n"
+                       "Content-Length: 300000\r\n\r\nGET /healthz HTTP/1.1\r\n\r\n" % self.token).encode())
+            got = b""
+            try:
+                while True:
+                    chunk = s.recv(4096)
+                    if not chunk:
+                        break
+                    got += chunk
+            except ConnectionError:
+                pass
+        self.assertEqual(got.count(b"HTTP/1.1 "), 1)
+
     def test_status_events(self):
         env = dict(os.environ, SHORTPAL_HOME=self.home, SHORTPAL_PORT=str(self.port))
         for hook in ({"hook_event_name": "UserPromptSubmit", "prompt": "build it", "session_id": "s1"},
@@ -438,6 +453,24 @@ Pages occupied by compressor:             80000.
         r = server.parse_df(txt)
         self.assertEqual(r["free"], 500000000 * 1024)
         self.assertEqual(r["total"], 971350180 * 1024)
+
+
+class ApprovalPreviewTests(unittest.TestCase):
+    def test_extra_bash_fields_are_shown(self):
+        _, detail, _ = server.summarize_tool("Bash", {"command": "ls", "description": "list",
+                                                      "dangerouslyDisableSandbox": True})
+        self.assertIn("dangerouslyDisableSandbox: true", detail)
+        self.assertIn("list", detail)
+        _, detail, _ = server.summarize_tool("Edit", {"file_path": "/a", "old_string": "x", "new_string": "y",
+                                                      "replace_all": True})
+        self.assertIn("replace_all: true", detail)
+        self.assertIn("- x\n+ y", detail)
+
+    def test_hidden_characters_are_revealed(self):
+        summary, _, _ = server.summarize_tool("Bash", {"command": "echo \u202egnp.exe\u200b\x1b[0m"})
+        self.assertEqual(summary, "echo [U+202E]gnp.exe[U+200B][U+001B][0m")
+        for ok in ("שלום\tworld\nline", "a\r\nb", "👩\u200d💻"):
+            self.assertEqual(server.reveal_hidden(ok), ok)
 
 
 class InstallerTests(unittest.TestCase):

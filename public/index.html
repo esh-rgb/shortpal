@@ -64,6 +64,7 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:18px 2px 8px}
 .approval .detail{direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--muted);white-space:pre-wrap;word-break:break-all;max-height:120px;overflow:auto;margin-bottom:8px}
 .approval .meta{font-size:12px;color:var(--muted);direction:ltr;text-align:left;margin-bottom:8px}
 .approval .trunc{font-size:13px;color:#f0b429;background:rgba(210,153,34,.14);border:1px solid rgba(210,153,34,.45);border-radius:10px;padding:8px 10px;margin:0 0 10px;line-height:1.45}
+.approval .more{font-size:13px;color:#f0b429;margin:0 0 10px}
 .bar{height:6px;background:var(--card2);border-radius:3px;overflow:hidden;margin:6px 0 12px}
 .bar>i{display:block;height:100%;background:var(--amber);transition:width .5s linear}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -248,6 +249,7 @@ body.saver #dim{opacity:.45}
     onAc:'מחובר לחשמל', noBattery:'אין סוללה', ofTotal:'מתוך ',
     approvalTitle:'Claude Code מבקש אישור · ', noDetails:'(ללא פירוט)',
     truncatedWarn:'הבקשה ארוכה מדי להצגה מלאה. אפשר לאשר אותה רק בטרמינל.',
+    scrollMore:'↕ יש עוד טקסט. גלול בתיבה כדי לקרוא הכול לפני האישור.',
     deny:'דחה ✕', allow:'אשר ✓', continueTerminal:'המשך בטרמינל', secUnit:' שנ׳',
     pendingSuffix:' ממתינים · ', lastEvent:'אירוע אחרון ', noClaudeEvents:'עוד לא התקבלו אירועים מ-Claude Code',
     noButtons:'אין כפתורים. אפשר להוסיף ב-Studio על המחשב',
@@ -269,6 +271,7 @@ body.saver #dim{opacity:.45}
     onAc:'AC power', noBattery:'No battery', ofTotal:'of ',
     approvalTitle:'Claude Code permission · ', noDetails:'(no details)',
     truncatedWarn:'This request is too long to display in full. Approve it in the terminal instead.',
+    scrollMore:'↕ There is more. Scroll inside the box to read everything before you allow.',
     deny:'Deny ✕', allow:'Allow ✓', continueTerminal:'Continue in terminal', secUnit:'s',
     pendingSuffix:' pending · ', lastEvent:'Last event ', noClaudeEvents:'No Claude Code events yet',
     noButtons:'No buttons. Add some in Studio on your computer',
@@ -409,6 +412,8 @@ body.saver #dim{opacity:.45}
       if (busy[a.id]) Array.prototype.forEach.call(card.querySelectorAll('button'), function(b){ b.disabled = true; });
       var ref = box.children[idx];
       if (ref !== card) box.insertBefore(card, ref || null);
+      if (!card.querySelector('.more') && Array.prototype.some.call(card.querySelectorAll('.cmd,.detail'), function(n){ return n.scrollHeight > n.clientHeight + 4; }))
+        card.insertBefore(el('div', 'more', tr('scrollMore')), card.querySelector('.bar'));
     });
     Object.keys(existing).forEach(function(id){ if (!keep[id]) existing[id].remove(); });
     tick();

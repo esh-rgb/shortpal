@@ -110,6 +110,16 @@ def clip(s, n):
 
 
 MAX_APPROVAL_TEXT = 8000
+# Control, bidi and zero-width characters can make a command look different from what runs.
+HIDDEN_RE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u00ad\u061c\u180e\u200b\u200e\u200f"
+                       "\u2028-\u202e\u2060-\u206f\ufeff\U000e0000-\U000e007f]|\r(?!\n)")
+# Fields the preview already shows; anything else in the call is listed under the detail.
+SHOWN_FIELDS = {"Bash": ("command", "description"), "Write": ("file_path", "content"),
+                "Edit": ("file_path", "old_string", "new_string")}
+
+
+def reveal_hidden(s):
+    return HIDDEN_RE.sub(lambda m: "[U+%04X]" % ord(m.group()), s)
 
 
 def summarize_tool(tool_name, tool_input):
@@ -149,6 +159,11 @@ def summarize_tool(tool_name, tool_input):
         detail = str(ti.get("description"))
     summary_str = "" if summary is None else str(summary)
     detail_str = "" if detail is None else str(detail)
+    if tool_name in SHOWN_FIELDS:
+        extra = ["%s: %s" % (k, json.dumps(v, ensure_ascii=False)) for k, v in ti.items()
+                 if k not in SHOWN_FIELDS[tool_name]]
+        detail_str = "\n".join(extra + ([detail_str] if detail_str else []))
+    summary_str, detail_str = reveal_hidden(summary_str), reveal_hidden(detail_str)
     truncated = len(summary_str) > MAX_APPROVAL_TEXT or len(detail_str) > MAX_APPROVAL_TEXT
     return clip(summary_str, MAX_APPROVAL_TEXT), clip(detail_str, MAX_APPROVAL_TEXT), truncated
 
@@ -1048,6 +1063,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "ShortPal/" + VERSION
     sys_version = ""
     protocol_version = "HTTP/1.1"
+    timeout = 30  # per socket read/write, so an idle or stalled client cannot hold a thread forever
 
     def log_message(self, fmt, *args):
         # Never log query strings (the pairing URL carries the token).
@@ -1116,6 +1132,9 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def _length(self):
+        if self.headers.get("Transfer-Encoding"):
+            self.close_connection = True  # chunked bodies are not supported; do not parse them as a next request
+            return 0
         try:
             return int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -1124,6 +1143,7 @@ class Handler(BaseHTTPRequestHandler):
     def read_json(self):
         n = self._length()
         if n <= 0 or n > MAX_BODY:
+            self.close_connection = True  # the unread body must not be parsed as the next request
             return None
         try:
             return json.loads(self.rfile.read(n).decode("utf-8"))

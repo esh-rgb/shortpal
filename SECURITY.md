@@ -103,8 +103,15 @@ Invalid entries are skipped when the file is read and rejected when saved from S
 The hook bridge talks only to `127.0.0.1` with the bearer key. If the panel is offline or nobody answers,
 it returns no decision and Claude Code shows its normal terminal prompt. Approval previews are shown up to
 8,000 characters; if a request is truncated, the server rejects `allow` with `409` so truncated content can
-only be denied or handed back to the terminal (`terminal`). The hook installer is a dry run by default and
+only be denied or handed back to the terminal (`terminal`). Every field of a Bash, Write or Edit call is listed,
+including flags such as `dangerouslyDisableSandbox`, and control, bidirectional and zero-width characters are
+printed as `[U+202E]`, so the preview matches what will run. The hook installer is a dry run by default and
 backs up `~/.claude/settings.json` before writing.
+
+## Connection limits
+
+Each socket read or write times out after 30 seconds. Oversized and chunked request bodies are refused and the
+connection is closed, so leftover bytes are never read as another request.
 
 ## No outbound traffic
 
