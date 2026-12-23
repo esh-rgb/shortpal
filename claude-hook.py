@@ -2,7 +2,7 @@
 """Claude Code hook bridge for ShortPal.
 
 Usage (configured by install-claude-hooks.py, only after the user approves):
-  claude-hook.py approval   # PermissionRequest: waits for Allow/Deny on the iPhone
+  claude-hook.py approval   # PermissionRequest: waits for Allow/Deny on the phone
   claude-hook.py event      # Notification / Stop / PostToolUse / ...: non-blocking status
 
 Reads the hook JSON from stdin and talks only to http://127.0.0.1:<port> with the

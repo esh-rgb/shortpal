@@ -32,6 +32,11 @@ def file_mode(path, expected):
     return expected if IS_WIN else mode
 
 
+def server_log():
+    """A file, not a pipe: an unread pipe fills up (4 KB on Windows) and then blocks the server."""
+    return tempfile.TemporaryFile()
+
+
 def free_port():
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -66,8 +71,9 @@ class PanelTests(unittest.TestCase):
                    SHORTPAL_DRY_RUN="1")
         cls.panel_dir = os.path.join(cls.tmp, "panel")
         shutil.copytree(HERE, cls.panel_dir, ignore=shutil.ignore_patterns(".venv-test", "__pycache__", "pair.html", "*.tar.gz"))
+        cls.log = server_log()
         cls.proc = subprocess.Popen([sys.executable, os.path.join(cls.panel_dir, "server.py")], env=env,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                    stdout=cls.log, stderr=subprocess.STDOUT)
         cls.base = "http://127.0.0.1:%d" % cls.port
         for _ in range(50):
             try:
@@ -83,9 +89,10 @@ class PanelTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.proc.terminate()
         try:
-            cls.proc.communicate(timeout=5)
+            cls.proc.wait(5)
         except Exception:
             cls.proc.kill()
+        cls.log.close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     # --- token file
@@ -383,14 +390,18 @@ class PanelTests(unittest.TestCase):
         time.sleep(0.3)
         # server stderr is captured by the pipe; read what is available without blocking
         self.proc.terminate()
-        out, err = self.proc.communicate(timeout=5)
-        self.assertNotIn(self.token, err)
-        self.assertNotIn(self.token, out)
+        self.proc.wait(5)
+        self.log.seek(0)
+        text = self.log.read().decode("utf-8", "replace")
+        self.assertIn("/pair", text)
+        self.assertNotIn(self.token, text)
         # restart for any later tests
         env = dict(os.environ, SHORTPAL_HOME=self.home, SHORTPAL_PORT=str(self.port), SHORTPAL_BIND="127.0.0.1",
                                            SHORTPAL_DRY_RUN="1")
+        self.log.close()
+        type(self).log = server_log()
         type(self).proc = subprocess.Popen([sys.executable, os.path.join(self.panel_dir, "server.py")], env=env,
-                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                           stdout=type(self).log, stderr=subprocess.STDOUT)
         for _ in range(50):
             try:
                 req("GET", self.base + "/healthz")
@@ -696,8 +707,9 @@ class ShortcutTests(unittest.TestCase):
         cls.port = free_port()
         cls.env = dict(os.environ, SHORTPAL_HOME=cls.home, SHORTPAL_PORT=str(cls.port), SHORTPAL_BIND="127.0.0.1",
                        SHORTPAL_DRY_RUN="1")  # never launch real apps or URLs during tests
+        cls.log = server_log()
         cls.proc = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py")], env=cls.env,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                    stdout=cls.log, stderr=subprocess.STDOUT)
         cls.base = "http://127.0.0.1:%d" % cls.port
         for _ in range(50):
             try:
@@ -715,9 +727,10 @@ class ShortcutTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.proc.terminate()
         try:
-            cls.proc.communicate(timeout=5)
+            cls.proc.wait(5)
         except Exception:
             cls.proc.kill()
+        cls.log.close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def cookie(self):
@@ -918,8 +931,9 @@ class StudioTests(unittest.TestCase):
             cls.lan_ip = "127.0.0.1"
         finally:
             s.close()
+        cls.log = server_log()
         cls.proc = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py")], env=env,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                    stdout=cls.log, stderr=subprocess.STDOUT)
         cls.base = "http://127.0.0.1:%d" % cls.port
         cls.lan = "http://%s:%d" % (cls.lan_ip, cls.port)
         for _ in range(50):
@@ -937,11 +951,10 @@ class StudioTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.proc.terminate()
         try:
-            out, err = cls.proc.communicate(timeout=5)
+            cls.proc.wait(5)
         except Exception:
             cls.proc.kill()
-            out, err = "", ""
-        cls.log = err
+        cls.log.close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def admin(self, method, path, body=None, headers=None, base=None):

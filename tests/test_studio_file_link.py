@@ -59,7 +59,7 @@ class FileLinkStudioTests(unittest.TestCase):
         env = dict(os.environ, SHORTPAL_HOME=cls.home, SHORTPAL_PORT=str(cls.port),
                    SHORTPAL_BIND="127.0.0.1", SHORTPAL_DRY_RUN="1")
         cls.proc = subprocess.Popen([sys.executable, str(HERE / "server.py")], env=env,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.base = "http://127.0.0.1:%d" % cls.port
         for _ in range(50):
             try:

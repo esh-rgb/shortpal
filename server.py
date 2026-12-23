@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ShortPal - secure local server for the iPhone Safari/PWA panel.
+"""ShortPal - secure local server for the phone panel.
 
 Python 3 stdlib only. Every /api/* and /events request needs the bearer token
 or the paired session cookie, including requests from 127.0.0.1.
@@ -1734,6 +1734,11 @@ class ReusableThreadingHTTPServer(ThreadingHTTPServer):
     # on Windows SO_REUSEADDR would let two programs share the port
     allow_reuse_address = not IS_WIN
     daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # a phone that left Wi-Fi or a closed tab is normal; do not fill the log with tracebacks
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
 
 
 def main():
