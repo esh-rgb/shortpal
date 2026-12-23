@@ -1,0 +1,600 @@
+#!/usr/bin/env python3
+"""shortpal - command line interface for ShortPal.
+
+  shortpal init             local onboarding: choose button-board apps and links
+  shortpal start            start the server in the background
+  shortpal run              run the server in the foreground (Ctrl+C to stop)
+  shortpal stop             stop the background server
+  shortpal restart          stop + start
+  shortpal status           show whether the server is running and on which address
+  shortpal studio           open the QR + local Studio editor page on this computer
+  shortpal pair             show where the local pairing page (QR code) is
+  shortpal doctor           check Python, port, token permissions and LAN address
+  shortpal shortcuts        list / add app and link buttons for the phone button board
+  shortpal hooks            preview Claude Code hook changes (dry run, writes nothing)
+  shortpal hooks --apply    back up ~/.claude/settings.json and add the hooks
+  shortpal hooks --remove --apply   back up and remove only the ShortPal hooks
+
+Python 3.9+ standard library only. Nothing is uploaded anywhere.
+"""
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+VERSION = "1.2.0"
+ROOT = Path(__file__).resolve().parent.parent
+# a home made before the rename to ShortPal keeps working, so paired phones stay paired
+_LEGACY_HOME = Path.home() / ".desk-panel"
+DATA = (Path(os.environ["SHORTPAL_HOME"]).expanduser() if os.environ.get("SHORTPAL_HOME") else
+        _LEGACY_HOME if _LEGACY_HOME.is_dir() and not (Path.home() / ".shortpal").exists() else Path.home() / ".shortpal")
+PORT = int(os.environ.get("SHORTPAL_PORT", "8787"))
+PID_FILE = DATA / "server.pid"
+LOG_FILE = DATA / "server.log"
+PAIR_FILE = DATA / "pair.html"
+TOKEN_FILE = DATA / "token"
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def running_pid():
+    try:
+        pid = int(PID_FILE.read_text().strip())
+        os.kill(pid, 0)
+    except Exception:
+        return None
+    # Make sure it is our server, not a reused pid.
+    try:
+        out = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=5).stdout
+        if "server.py" not in out:
+            return None
+    except Exception:
+        pass
+    return pid
+
+
+def healthy():
+    try:
+        with OPENER.open("http://127.0.0.1:%d/healthz" % PORT, timeout=2) as r:
+            return json.loads(r.read()).get("ok") is True
+    except Exception:
+        return False
+
+
+def port_busy():
+    s = socket.socket()
+    # The server sets allow_reuse_address, so TIME_WAIT sockets left by closed
+    # connections do not stop it from binding. Probe the same way.
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        s.bind(("0.0.0.0", PORT))
+        return False
+    except OSError:
+        return True
+    finally:
+        s.close()
+
+
+def lan_ip():
+    if sys.platform == "darwin":
+        for iface in ("en0", "en1"):
+            try:
+                ip = subprocess.run(["ipconfig", "getifaddr", iface], capture_output=True, text=True, timeout=3).stdout.strip()
+                if ip:
+                    return ip
+            except Exception:
+                pass
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
+def check_python():
+    if sys.version_info < (3, 9):
+        print("ShortPal needs Python 3.9 or newer (found %s)." % sys.version.split()[0])
+        sys.exit(1)
+
+
+def cmd_start():
+    check_python()
+    pid = running_pid()
+    if pid and healthy():
+        print("ShortPal is already running (pid %d) on %s:%d" % (pid, lan_ip(), PORT))
+        return 0
+    for _ in range(32):  # wait up to 8s: the port can stay busy briefly after a restart
+        if not port_busy():
+            break
+        time.sleep(0.25)
+    if port_busy():
+        print("Port %d is already in use by another program. Set SHORTPAL_PORT to a free port." % PORT)
+        return 1
+    DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+    kwargs = {"start_new_session": True} if os.name == "posix" else {}
+    # the server keeps its own copy of the log descriptor; this process can close it right away
+    with open(LOG_FILE, "a") as log:
+        subprocess.Popen([sys.executable, str(ROOT / "server.py")], stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+                         cwd=str(ROOT), **kwargs)
+    for _ in range(40):
+        time.sleep(0.25)
+        if healthy():
+            break
+    if not healthy():
+        print("ShortPal did not start. See log: %s" % LOG_FILE)
+        return 1
+    print("ShortPal %s is running on %s:%d" % (VERSION, lan_ip(), PORT))
+    print("Pair your phone: open %s on this computer and scan the QR code." % PAIR_FILE)
+    return 0
+
+
+def cmd_run():
+    check_python()
+    os.chdir(ROOT)
+    os.execv(sys.executable, [sys.executable, str(ROOT / "server.py")])
+
+
+def cmd_stop():
+    pid = running_pid()
+    if not pid:
+        print("ShortPal is not running.")
+        return 0
+    os.kill(pid, signal.SIGTERM)
+    for _ in range(40):
+        time.sleep(0.25)
+        if not running_pid():
+            print("ShortPal stopped.")
+            return 0
+    print("ShortPal did not stop yet (pid %d)." % pid)
+    return 1
+
+
+def cmd_status():
+    pid = running_pid()
+    if pid and healthy():
+        print("running (pid %d) on %s:%d" % (pid, lan_ip(), PORT))
+        print("pairing page: %s" % PAIR_FILE)
+        return 0
+    print("not running")
+    return 3
+
+
+def cmd_pair():
+    if not PAIR_FILE.exists():
+        print("No pairing page yet. Run: shortpal start")
+        return 1
+    print("Pairing page (contains your access key, keep it private): %s" % PAIR_FILE)
+    print("Open it on this computer and scan the QR code with your phone camera (same Wi-Fi).")
+    if "--open" in sys.argv and sys.platform == "darwin":
+        subprocess.run(["open", str(PAIR_FILE)])
+    return 0
+
+
+def cmd_doctor():
+    ok = True
+    print("shortpal %s" % VERSION)
+    print("python: %s (%s)" % (sys.version.split()[0], sys.executable))
+    if sys.version_info < (3, 9):
+        ok = False
+    print("install dir: %s" % ROOT)
+    print("data dir: %s" % DATA)
+    if TOKEN_FILE.exists():
+        mode = TOKEN_FILE.stat().st_mode & 0o777
+        print("token: present, permissions %o%s" % (mode, "" if mode == 0o600 else "  (should be 600)"))
+        ok = ok and mode == 0o600
+    else:
+        print("token: not created yet (created on first start)")
+    pid = running_pid()
+    print("server: %s" % ("running (pid %d)" % pid if pid else "not running"))
+    if not pid and port_busy():
+        print("port %d: busy (used by another program)" % PORT)
+        ok = False
+    else:
+        print("port %d: %s" % (PORT, "in use by ShortPal" if pid else "free"))
+    print("LAN address: %s:%d" % (lan_ip(), PORT))
+    for f in ("server.py", "claude-hook.py", "install-claude-hooks.py", "public/index.html", "vendor/qrcode.js"):
+        if not (ROOT / f).exists():
+            print("missing file: %s" % f)
+            ok = False
+    return 0 if ok else 1
+
+
+def cmd_hooks(args):
+    return subprocess.call([sys.executable, str(ROOT / "install-claude-hooks.py")] + args)
+
+
+
+SHORTCUTS_HELP = """shortpal shortcuts - the phone button board (defined only on this computer)
+
+  shortpal shortcuts                                  list the buttons and the file path
+  shortpal shortcuts add-app  <id> "<App Name>" [--label L] [--icon E] [--color '#RRGGBB'] [--group G]
+  shortpal shortcuts add-link <id> <https://...>  [--label L] [--icon E] [--color '#RRGGBB'] [--group G]
+  shortpal shortcuts remove <id>                      remove a button from the file
+  shortpal shortcuts reset                            replace the file with the default buttons (old file kept as .bak-<time>)
+  shortpal shortcuts check                            validate the file and show invalid buttons
+
+Ids: lowercase letters, digits, '-' or '_'. Links must start with http:// or https://.
+Changes are local only; the phone can never add or edit buttons. Reload the phone page to see changes.
+"""
+
+
+def _server_module():
+    sys.path.insert(0, str(ROOT))
+    import server  # noqa: E402  (uses the same SHORTPAL_HOME)
+    return server
+
+
+def _read_raw(path):
+    import json as _j
+    with open(path, encoding="utf-8") as f:
+        data = _j.load(f)
+    if isinstance(data, dict):
+        data.setdefault("buttons", [])
+        return data
+    return {"buttons": data if isinstance(data, list) else []}
+
+
+def _write_raw(path, data):
+    import json as _j
+    tmp = str(path) + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        _j.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    os.chmod(path, 0o600)
+
+
+def _opts(args):
+    opts, rest = {}, []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--label", "--icon", "--color", "--group") and i + 1 < len(args):
+            opts[a[2:]] = args[i + 1]
+            i += 2
+        else:
+            rest.append(a)
+            i += 1
+    return opts, rest
+
+
+def cmd_shortcuts(args):
+    srv = _server_module()
+    path = Path(srv.SHORTCUTS_PATH)
+    if args and args[0] in ("-h", "--help", "help"):
+        print(SHORTCUTS_HELP)
+        return 0
+    srv.ensure_shortcuts_file()
+    sub = args[0] if args else "list"
+
+    if sub in ("list", "check"):
+        buttons, warning = srv.load_shortcuts()
+        print("buttons file: %s" % path)
+        try:
+            raw = _read_raw(path).get("buttons", [])
+        except Exception:
+            raw = []
+        by_id = {b.get("id"): b for b in raw if isinstance(b, dict)}
+        if not buttons:
+            print("(no valid buttons)")
+        group = None
+        for b in buttons:
+            if b["group"] != group:
+                group = b["group"]
+                print("[%s]" % (group or "-"))
+            src = by_id.get(b["id"], {})
+            target = src.get("app") if b["action"] == "open_app" else src.get("url", "")
+            print("  %-16s %-18s %-9s %s" % (b["id"], b["label"], b["action"], target or ""))
+        if warning:
+            print("warning: %s" % warning)
+        print("mode: %o" % (path.stat().st_mode & 0o777))
+        if sub == "list":
+            print("\nAdd an app:  shortpal shortcuts add-app safari Safari --label Safari --icon 🧭")
+            print("Add a link:  shortpal shortcuts add-link docs https://docs.python.org --label Python Docs")
+            print("More help:   shortpal shortcuts --help")
+        return 1 if (sub == "check" and warning) else 0
+
+    if sub in ("add-app", "add-link"):
+        opts, rest = _opts(args[1:])
+        if len(rest) != 2:
+            print(SHORTCUTS_HELP)
+            return 2
+        bid, target = rest
+        try:
+            data = _read_raw(path)
+        except Exception:
+            print("shortcuts.json is not valid JSON; fix it first (nothing changed).")
+            return 1
+        if any(isinstance(b, dict) and b.get("id") == bid for b in data["buttons"]):
+            print("A button with id '%s' already exists (nothing changed)." % bid)
+            return 1
+        if sub == "add-app":
+            b = {"id": bid, "label": opts.get("label", target), "icon": opts.get("icon", "🚀"),
+                 "color": opts.get("color", "#388bfd"), "group": opts.get("group", "אפליקציות"),
+                 "action": "open_app", "app": target}
+        else:
+            b = {"id": bid, "label": opts.get("label", bid), "icon": opts.get("icon", "🔗"),
+                 "color": opts.get("color", "#8957e5"), "group": opts.get("group", "קישורים"),
+                 "action": "open_url", "url": target}
+        if srv.validate_button(b) is None:
+            print("Invalid button: check the id (a-z, 0-9, '-', '_'), the app name, and that links start with http:// or https:// (nothing changed).")
+            return 1
+        data["buttons"].append(b)
+        _write_raw(path, data)
+        print("Added '%s'. Reload the panel on the phone to see it." % bid)
+        return 0
+
+    if sub == "remove":
+        if len(args) != 2:
+            print("usage: shortpal shortcuts remove <id>")
+            return 2
+        try:
+            data = _read_raw(path)
+        except Exception:
+            print("shortcuts.json is not valid JSON; fix it first (nothing changed).")
+            return 1
+        keep = [b for b in data["buttons"] if not (isinstance(b, dict) and b.get("id") == args[1])]
+        if len(keep) == len(data["buttons"]):
+            print("No button with id '%s'." % args[1])
+            return 1
+        data["buttons"] = keep
+        _write_raw(path, data)
+        print("Removed '%s'." % args[1])
+        return 0
+
+    if sub == "reset":
+        if path.exists():
+            bak = str(path) + ".bak-" + time.strftime("%Y%m%d-%H%M%S")
+            shutil.copy2(path, bak)
+            os.chmod(bak, 0o600)
+            print("previous file kept as: %s" % bak)
+        _write_raw(path, {"buttons": srv.DEFAULT_SHORTCUTS})
+        print("Default buttons restored.")
+        return 0
+
+    print(SHORTCUTS_HELP)
+    return 2
+
+
+
+INIT_HELP = """shortpal init - local onboarding (runs only on this computer, never exposed to the phone)
+
+  shortpal init              interactive: choose buttons, add your own apps and links
+  shortpal init --defaults   non-interactive: use the starter buttons
+
+Interactive input (one answer per line):
+  button numbers separated by spaces/commas, or Enter for all starter buttons
+  app: <Mac app name>          add your own app button (repeat as needed)
+  link: <https://...>          add your own link button (repeat as needed)
+  done                         finish
+
+Creates ~/.shortpal/shortcuts.json (600), the access key ~/.shortpal/token (600)
+and the pairing page ~/.shortpal/pair.html (600) if they do not exist.
+An existing shortcuts.json is kept as shortcuts.json.bak-<time> before being replaced.
+"""
+
+INIT_PRESETS = [
+    {"id": "claude_app", "label": "Claude", "icon": "✳️", "color": "#d97757", "group": "אפליקציות", "action": "open_app", "app": "Claude"},
+    {"id": "mail", "label": "דואר", "icon": "📧", "color": "#388bfd", "group": "אפליקציות", "action": "open_app", "app": "Mail"},
+    {"id": "calendar", "label": "יומן", "icon": "📅", "color": "#da3633", "group": "אפליקציות", "action": "open_app", "app": "Calendar"},
+    {"id": "notes", "label": "פתקים", "icon": "📝", "color": "#d29922", "group": "אפליקציות", "action": "open_app", "app": "Notes"},
+    {"id": "terminal", "label": "Terminal", "icon": "💻", "color": "#8b949e", "group": "אפליקציות", "action": "open_app", "app": "Terminal"},
+    {"id": "finder", "label": "Finder", "icon": "🗂️", "color": "#388bfd", "group": "אפליקציות", "action": "open_app", "app": "Finder"},
+    {"id": "safari", "label": "Safari", "icon": "🧭", "color": "#388bfd", "group": "אפליקציות", "action": "open_app", "app": "Safari"},
+    {"id": "messages", "label": "הודעות", "icon": "💬", "color": "#2ea043", "group": "אפליקציות", "action": "open_app", "app": "Messages"},
+    {"id": "claude", "label": "Claude Web", "icon": "✳️", "color": "#d97757", "group": "קישורים", "action": "open_url", "url": "https://claude.ai"},
+    {"id": "gmail", "label": "Gmail", "icon": "✉️", "color": "#da3633", "group": "קישורים", "action": "open_url", "url": "https://mail.google.com"},
+    {"id": "google_calendar", "label": "יומן Google", "icon": "🗓️", "color": "#388bfd", "group": "קישורים", "action": "open_url", "url": "https://calendar.google.com"},
+    {"id": "github", "label": "GitHub", "icon": "🐙", "color": "#8957e5", "group": "קישורים", "action": "open_url", "url": "https://github.com"},
+    {"id": "chatgpt", "label": "ChatGPT", "icon": "🤖", "color": "#2ea043", "group": "קישורים", "action": "open_url", "url": "https://chatgpt.com"},
+    {"id": "drive", "label": "Google Drive", "icon": "📁", "color": "#d29922", "group": "קישורים", "action": "open_url", "url": "https://drive.google.com"},
+]
+
+
+def _slug(text, prefix):
+    s = re.sub(r"[^a-z0-9_-]+", "-", text.lower()).strip("-_")
+    return (s or prefix)[:32]
+
+
+def _unique_id(base, used):
+    bid, i = base, 2
+    while bid in used:
+        bid = "%s-%d" % (base[:30], i)
+        i += 1
+    used.add(bid)
+    return bid
+
+
+def _custom_button(srv, line, used):
+    kind, _, value = line.partition(":")
+    kind, value = kind.strip().lower(), value.strip()
+    if kind == "app":
+        bid = _unique_id(_slug(value, "app"), used)
+        b = {"id": bid, "label": value[:40], "icon": "🚀", "color": "#388bfd", "group": "אפליקציות", "action": "open_app", "app": value}
+    elif kind == "link":
+        host = urllib.parse.urlparse(value).hostname or "link"
+        bid = _unique_id(_slug(host.replace("www.", ""), "link"), used)
+        b = {"id": bid, "label": host.replace("www.", "")[:40], "icon": "🔗", "color": "#8957e5", "group": "קישורים", "action": "open_url", "url": value}
+    else:
+        return None, "unknown line"
+    if srv.validate_button(b) is None:
+        used.discard(b["id"])
+        return None, "invalid"
+    return b, None
+
+
+def cmd_init(args):
+    import re as _re  # noqa: F401
+    if args and args[0] in ("-h", "--help", "help"):
+        print(INIT_HELP)
+        return 0
+    srv = _server_module()
+    defaults_only = "--defaults" in args
+    chosen = []
+    if defaults_only:
+        chosen = [dict(b) for b in srv.DEFAULT_SHORTCUTS]
+    else:
+        interactive = sys.stdin.isatty()
+        print("ShortPal - הגדרת לוח הכפתורים (רק על המחשב הזה)\n")
+        for i, b in enumerate(INIT_PRESETS, 1):
+            target = b.get("app") or b.get("url")
+            print("  %2d. %s %-14s %-12s %s" % (i, b["icon"], b["label"], b["group"], target))
+        print("\nהקלד מספרי כפתורים מופרדים ברווח, או Enter לכל כפתורי ברירת המחדל.")
+        try:
+            line = sys.stdin.readline()
+        except KeyboardInterrupt:
+            print("\nבוטל.")
+            return 1
+        if line == "":
+            line = ""
+        line = line.strip()
+        if not line or line.lower() in ("all", "default", "defaults"):
+            chosen = [dict(b) for b in srv.DEFAULT_SHORTCUTS]
+        else:
+            nums = [n for n in re.split(r"[\s,]+", line) if n]
+            seen = set()
+            for n in nums:
+                if n.isdigit() and 1 <= int(n) <= len(INIT_PRESETS) and int(n) not in seen:
+                    seen.add(int(n))
+                    chosen.append(dict(INIT_PRESETS[int(n) - 1]))
+                else:
+                    print("  (מדלג על '%s')" % n)
+        used = {b["id"] for b in chosen}
+        print("\nלהוספת כפתור משלך:  app: <שם אפליקציה>   או   link: <https://...>   לסיום: done")
+        while True:
+            try:
+                line = sys.stdin.readline()
+            except KeyboardInterrupt:
+                break
+            if line == "":
+                break
+            line = line.strip()
+            if not line:
+                if interactive:
+                    continue
+                break
+            if line.lower() in ("done", "q", "quit", "exit", "סיום"):
+                break
+            b, err = _custom_button(srv, line, used)
+            if b is None:
+                print("  לא נוסף: צריך app: <שם> או link: <http/https URL> תקין.")
+            else:
+                chosen.append(b)
+                print("  נוסף: %s (%s)" % (b["label"], b["id"]))
+    if not chosen:
+        print("לא נבחרו כפתורים; משתמש בכפתורי ברירת המחדל.")
+        chosen = [dict(b) for b in srv.DEFAULT_SHORTCUTS]
+
+    DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(DATA, 0o700)
+    path = Path(srv.SHORTCUTS_PATH)
+    if path.exists():
+        bak = str(path) + ".bak-" + time.strftime("%Y%m%d-%H%M%S")
+        shutil.copy2(path, bak)
+        os.chmod(bak, 0o600)
+        print("הקובץ הקודם נשמר בשם: %s" % bak)
+    _write_raw(path, {"buttons": chosen})
+
+    srv.TOKEN = srv.ensure_token()
+    pair_path, ip = srv.write_pair_file(PORT)
+
+    print("\nלוח הכפתורים (%d):" % len(chosen))
+    for b in chosen:
+        print("  %s %-14s %s" % (b["icon"], b["label"], b.get("app") or b.get("url")))
+    print("\nנשמר:")
+    print("  buttons: %s (600)" % path)
+    print("  key:     %s (600)" % TOKEN_FILE)
+    print("  pairing: %s (600)" % pair_path)
+    print("\nהשלב הבא:  shortpal start")
+    print("ואז פתח את דף הצימוד במחשב וסרוק את קוד ה-QR עם הטלפון (אותה רשת Wi-Fi).")
+    return 0
+
+
+
+def cmd_studio(args):
+    """Open the local pairing page (QR + Studio button) on this computer."""
+    if not (running_pid() and healthy()):
+        rc = cmd_start()
+        if rc != 0:
+            return rc
+    srv = _server_module()
+    try:
+        html = PAIR_FILE.read_text(encoding="utf-8")
+    except OSError:
+        html = ""
+    if "next=/studio" not in html:
+        # pair.html was written by an older version: regenerate it with the same key.
+        srv.TOKEN = srv.ensure_token()
+        srv.write_pair_file(PORT)
+    print("Studio + QR page (contains your access key, keep it private): %s" % PAIR_FILE)
+    print("Studio address (this computer only): http://127.0.0.1:%d/studio" % PORT)
+    if "--no-open" not in args and sys.platform == "darwin":
+        subprocess.run(["open", str(PAIR_FILE)])
+    return 0
+
+
+PEPPER = r"""
+          |
+         _|_
+       .'   `.__
+      /         `-._
+     (               `-.
+      `-._____________.-'   made with 🌶️
+"""
+
+
+def main():
+    args = sys.argv[1:]
+    cmd = args[0] if args else "help"
+    if cmd in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    if cmd in ("-v", "--version", "version"):
+        print(VERSION)
+        return 0
+    if cmd == "start":
+        return cmd_start()
+    if cmd == "run":
+        return cmd_run()
+    if cmd == "stop":
+        return cmd_stop()
+    if cmd == "restart":
+        cmd_stop()
+        return cmd_start()
+    if cmd == "status":
+        return cmd_status()
+    if cmd == "studio":
+        return cmd_studio(args[1:])
+    if cmd == "pair":
+        return cmd_pair()
+    if cmd == "doctor":
+        return cmd_doctor()
+    if cmd == "hooks":
+        return cmd_hooks(args[1:])
+    if cmd == "init":
+        return cmd_init(args[1:])
+    if cmd == "shortcuts":
+        return cmd_shortcuts(args[1:])
+    if cmd == "pepper":
+        print(PEPPER)
+        return 0
+    print("Unknown command: %s\n" % cmd)
+    print(__doc__.strip())
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

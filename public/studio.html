@@ -1,0 +1,509 @@
+<!doctype html>
+<!-- made with 🌶️ -->
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>ShortPal Studio</title>
+<style>
+:root{--bg:#0b0f14;--card:#151b23;--card2:#1c242e;--line:#263140;--txt:#e6edf3;--muted:#8b98a5;--green:#2ea043;--red:#da3633;--amber:#d29922;--blue:#388bfd}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:20px}
+header{display:flex;align-items:center;justify-content:space-between;max-width:1280px;margin:0 auto 16px}
+h1{font-size:22px;margin:0}
+.muted{color:var(--muted);font-size:13px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;max-width:1280px;margin:0 auto}
+@media (max-width:980px){.layout{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
+.card h2{font-size:16px;margin:0 0 12px}
+label{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px}
+input[type=text],input[type=email],input[type=url],input[type=tel],select,textarea{width:100%;background:#0b0f14;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit}
+textarea{min-height:60px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;border:1px solid var(--line);background:var(--card2);color:var(--txt);border-radius:10px;padding:8px 12px;cursor:pointer}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+button.danger{background:transparent;border-color:var(--red);color:#ff7b72}
+button.small{padding:4px 8px;font-size:13px}
+button:disabled{opacity:.4;cursor:default}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card2);border:1px solid var(--line);border-inline-start:5px solid var(--accent,#388bfd);border-radius:12px;padding:8px 10px}
+.item .ico{font-size:26px;text-align:center}
+.item .t{font-weight:700}
+.item .s{font-size:12px;color:var(--muted);direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[dir="rtl"] .item .s{text-align:right}
+.item .acts{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.badge{font-size:11px;background:#0b0f14;border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-inline-start:6px;color:var(--muted)}
+dialog{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:16px;padding:18px;width:min(560px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.palette{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.swatch{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.swatch.sel{border-color:#fff}
+.emojis{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.emojis button{padding:4px 6px;font-size:18px}
+#qr{background:#fff;padding:12px;border-radius:14px;display:inline-block}
+#qr svg{display:block;width:240px;height:240px}
+.preview-logo{max-width:96px;max-height:96px;border-radius:18px;display:block;margin:8px 0;background:#0b0f14}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+#msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1f2937;border:1px solid var(--line);padding:10px 18px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none}
+#msg.show{opacity:1}
+.dirty{color:var(--amber);font-size:13px}
+.seg{display:inline-flex;gap:3px;padding:3px;border-radius:12px;background:#0b0f14;border:1px solid var(--line);margin-bottom:12px}
+.seg button{border:0;background:none;color:var(--muted);padding:6px 12px;border-radius:9px;font-weight:600}
+.seg button[aria-pressed="true"]{background:var(--blue);color:#fff}
+.phone{width:300px;height:524px;margin:0 auto;border:6px solid #000;border-radius:30px;outline:1px solid var(--line);overflow:hidden;background:var(--bg)}
+.phone iframe{display:block;width:375px;height:667px;border:0;transform:scale(.768);transform-origin:0 0;pointer-events:none}
+html[dir="rtl"] .phone iframe{transform-origin:100% 0}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>ShortPal Studio</h1><div class="muted" data-i18n="studioSub">Local editor · available only on this computer</div></div>
+  <div class="muted" id="ver"></div>
+</header>
+
+<div class="layout">
+  <main>
+    <section class="card">
+      <h2 data-i18n="buttonBoard">Button board</h2>
+      <div class="list" id="list"></div>
+      <div class="bar">
+        <button id="addBtn" class="primary" data-i18n="addBtn">+ Add button</button>
+        <button id="saveButtons" data-i18n="saveButtons">Save buttons</button>
+        <span id="dirtyButtons" class="dirty"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="branding">Branding</h2>
+      <div class="row">
+        <div><label for="cfgTitle" data-i18n="panelTitle">Panel title</label><input type="text" id="cfgTitle" maxlength="40"></div>
+        <div><label for="cfgSubtitle" data-i18n="panelSubtitle">Subtitle</label><input type="text" id="cfgSubtitle" maxlength="80"></div>
+      </div>
+      <label data-i18n="accentColor">Accent color</label>
+      <div class="palette" id="accentPalette"></div>
+      <label data-i18n="logo">Logo</label>
+      <img id="logoPreview" class="preview-logo" alt="" hidden>
+      <div class="bar">
+        <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp">
+        <button id="uploadLogo" data-i18n="uploadLogo">Upload logo</button>
+        <button id="clearLogo" data-i18n="removeLogo">Remove logo</button>
+        <span class="muted" data-i18n="logoHint">PNG, JPEG or WebP up to 1MB</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="layoutTitle">Grid layout &amp; display</h2>
+      <div class="row">
+        <div><label for="cfgColumns" data-i18n="columns">Columns</label><select id="cfgColumns"><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div>
+        <div><label for="cfgScale" data-i18n="buttonScale">Button size</label><select id="cfgScale"><option value="compact" data-i18n="scaleCompact">Compact</option><option value="normal" data-i18n="scaleNormal">Normal</option><option value="large" data-i18n="scaleLarge">Large</option></select></div>
+      </div>
+      <label for="cfgSaver" data-i18n="oledAfter">OLED screensaver after</label>
+      <select id="cfgSaver"><option value="0" data-i18n="saverOff">Off</option><option value="1" data-i18n="saver1">1 minute</option><option value="3" data-i18n="saver3">3 minutes</option><option value="5" data-i18n="saver5">5 minutes</option></select>
+      <div class="bar"><button id="saveSettings" class="primary" data-i18n="saveSettings">Save branding &amp; display</button></div>
+    </section>
+  </main>
+
+  <aside>
+    <section class="card" style="text-align:center">
+      <h2 data-i18n="previewTitle">Phone preview</h2>
+      <div class="seg" role="group" aria-label="Layout"><button type="button" id="pvRemote" data-i18n="modeRemote" aria-pressed="true">Remote</button><button type="button" id="pvDash" data-i18n="modeDash" aria-pressed="false">Dashboard</button></div>
+      <div class="phone"><iframe id="pv" src="/" title="Phone preview" tabindex="-1"></iframe></div>
+      <p class="muted" data-i18n="previewNote">The real phone panel at 375 × 667. Saved changes appear here and on paired phones. Title and logo show in the Dashboard layout. The switch also sets the layout in this browser; each phone keeps its own.</p>
+    </section>
+
+    <section class="card" style="text-align:center">
+      <h2 data-i18n="pairTitle">Pair iPhone</h2>
+      <div class="bar" id="pairMode" style="justify-content:center;margin:0 0 10px" hidden>
+        <button type="button" id="pairLocal" class="small primary" data-i18n="pairLocal">Computer name (.local)</button>
+        <button type="button" id="pairIp" class="small" data-i18n="pairIp">IP</button>
+      </div>
+      <div id="qr"></div>
+      <p class="muted"><span data-i18n="pairDesc">Scan with your iPhone camera (same Wi-Fi). Address:</span> <span id="pairHost" dir="ltr"></span></p>
+      <p class="muted" data-i18n="pairWarn">This QR code contains your access key. Do not screenshot or share it.</p>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="security">Security</h2>
+      <p class="muted" data-i18n="rotateNote">Resetting the key disconnects all paired phones. You will need to scan the QR code again.</p>
+      <button id="rotate" class="danger" data-i18n="rotateBtn">Reset key &amp; disconnect all devices</button>
+    </section>
+  </aside>
+</div>
+
+<dialog id="editDlg">
+  <h2 id="dlgTitle" style="margin-top:0" data-i18n="dlgButton">Button</h2>
+  <div class="row">
+    <div><label for="fLabel" data-i18n="label">Label</label><input type="text" id="fLabel" maxlength="40"></div>
+    <div><label for="fGroup" data-i18n="group">Group</label><input type="text" id="fGroup" maxlength="30" list="groupList"><datalist id="groupList"><option value="Apps"></option><option value="Links"></option><option value="Communication"></option></datalist></div>
+  </div>
+  <label for="fAction" data-i18n="action">Action</label>
+  <select id="fAction">
+    <option value="open_app" data-i18n="act_open_app">Open app</option>
+    <option value="open_url" data-i18n="act_open_url">Open link (http/https)</option>
+    <option value="whatsapp" data-i18n="act_whatsapp">WhatsApp</option>
+    <option value="mailto" data-i18n="act_mailto">Send email</option>
+    <option value="media_play_pause" data-i18n="act_media_play_pause">Media: Play / Pause</option>
+    <option value="media_next" data-i18n="act_media_next">Media: Next</option>
+    <option value="media_prev" data-i18n="act_media_prev">Media: Previous</option>
+    <option value="volume_mute" data-i18n="act_volume_mute">Volume: Mute</option>
+    <option value="volume_up" data-i18n="act_volume_up">Volume: Up</option>
+    <option value="volume_down" data-i18n="act_volume_down">Volume: Down</option>
+    <option value="toggle_dark_mode" data-i18n="act_toggle_dark_mode">Toggle Dark Mode</option>
+    <option value="screenshot" data-i18n="act_screenshot">Screenshot</option>
+    <option value="lock_screen" data-i18n="act_lock_screen">Lock screen</option>
+  </select>
+  <div id="fldApp"><label for="fApp" data-i18n="appName">App name</label><input type="text" id="fApp" list="appsList" maxlength="100"><datalist id="appsList"></datalist></div>
+  <div id="fldUrl"><label for="fUrl" data-i18n="urlLabel">URL (http:// or https://)</label><input type="url" id="fUrl" dir="ltr" maxlength="2000"></div>
+  <div id="fldWa">
+    <label for="fPhone" data-i18n="phoneLabel">Phone number (digits only, with country code)</label><input type="tel" id="fPhone" dir="ltr" maxlength="20" placeholder="14155551234">
+    <label for="fMessage" data-i18n="msgLabel">Prefilled message (optional)</label><textarea id="fMessage" maxlength="500"></textarea>
+  </div>
+  <div id="fldMail">
+    <label for="fEmail" data-i18n="emailLabel">Email address</label><input type="email" id="fEmail" dir="ltr" maxlength="254">
+    <label for="fSubject" data-i18n="subjectLabel">Subject (optional)</label><input type="text" id="fSubject" maxlength="200">
+  </div>
+  <div class="row">
+    <div><label for="fSize" data-i18n="size">Size</label><select id="fSize"><option value="1x1" data-i18n="sz_1x1">Regular (1x1)</option><option value="2x1" data-i18n="sz_2x1">Wide (2x1)</option><option value="1x2" data-i18n="sz_1x2">Tall (1x2)</option><option value="2x2" data-i18n="sz_2x2">Large (2x2)</option></select></div>
+    <div><label for="fIcon" data-i18n="iconLabel">Icon (emoji)</label><input type="text" id="fIcon" maxlength="8"></div>
+  </div>
+  <div class="emojis" id="emojiPicker"></div>
+  <label data-i18n="color">Color</label>
+  <div class="palette" id="colorPalette"></div>
+  <div id="dlgError" style="color:#ff7b72;font-size:13px;margin-top:8px"></div>
+  <div class="bar" style="justify-content:flex-end"><button id="dlgCancel" data-i18n="cancel">Cancel</button><button id="dlgOk" class="primary" data-i18n="ok">OK</button></div>
+</dialog>
+
+<div id="msg" role="status"></div>
+<script src="/studio-qr.js"></script>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var IS_HE = /^he\b|^iw\b/i.test(navigator.language || '');
+  if (IS_HE){ document.documentElement.lang = 'he'; document.documentElement.dir = 'rtl'; }
+  var I18N = IS_HE ? {
+    studioSub:'עורך מקומי · זמין רק על המחשב הזה', buttonBoard:'לוח כפתורים', addBtn:'+ הוסף כפתור', saveButtons:'שמור כפתורים',
+    branding:'מיתוג', panelTitle:'כותרת הפאנל', panelSubtitle:'כותרת משנה', accentColor:'צבע הדגשה', logo:'לוגו',
+    uploadLogo:'העלה לוגו', removeLogo:'הסר לוגו', logoHint:'PNG, JPEG או WebP עד 1MB', saveSettings:'שמור מיתוג ותצוגה',
+    layoutTitle:'פריסת רשת ותצוגה', columns:'עמודות', buttonScale:'גודל כפתורים', scaleCompact:'קומפקטי', scaleNormal:'רגיל', scaleLarge:'גדול',
+    oledAfter:'שומר מסך OLED אחרי', saverOff:'כבוי', saver1:'דקה', saver3:'3 דקות', saver5:'5 דקות',
+    pairTitle:'צימוד iPhone', pairLocal:'שם המחשב (.local)', pairIp:'כתובת IP', pairDesc:'סרוק עם מצלמת ה-iPhone (אותה רשת Wi-Fi). כתובת:', pairWarn:'הקוד מכיל את מפתח הגישה. אל תצלם ואל תשתף אותו.',
+    previewTitle:'תצוגה מקדימה בטלפון', modeRemote:'שלט', modeDash:'לוח נתונים', layout:'פריסה',
+    previewNote:'פאנל הטלפון האמיתי בגודל 375 × 667. שינויים שנשמרו מופיעים כאן ובטלפונים המצומדים. הכותרת והלוגו מוצגים בפריסת לוח נתונים. המתג קובע גם את הפריסה בדפדפן הזה; כל טלפון שומר פריסה משלו.',
+    security:'אבטחה', rotateNote:'איפוס המפתח מנתק את כל הטלפונים המצומדים. צריך לסרוק מחדש את קוד ה-QR.', rotateBtn:'אפס מפתח ונתק את כל המכשירים',
+    dlgButton:'כפתור', label:'תווית', group:'קבוצה', action:'פעולה',
+    act_open_app:'פתיחת אפליקציה', act_open_url:'פתיחת קישור (http/https)', act_whatsapp:'WhatsApp', act_mailto:'שליחת מייל',
+    act_media_play_pause:'מדיה: נגן / השהה', act_media_next:'מדיה: הבא', act_media_prev:'מדיה: הקודם',
+    act_volume_mute:'עוצמה: השתק', act_volume_up:'עוצמה: הגבר', act_volume_down:'עוצמה: הנמך',
+    act_toggle_dark_mode:'מצב כהה', act_screenshot:'צילום מסך', act_lock_screen:'נעילת מסך',
+    appName:'שם האפליקציה', urlLabel:'כתובת (http:// או https://)', phoneLabel:'מספר טלפון (ספרות בלבד, כולל קידומת מדינה)',
+    msgLabel:'הודעה מוכנה (לא חובה)', emailLabel:'כתובת מייל', subjectLabel:'נושא (לא חובה)',
+    size:'גודל', sz_1x1:'רגיל (1x1)', sz_2x1:'רחב (2x1)', sz_1x2:'גבוה (1x2)', sz_2x2:'גדול (2x2)',
+    iconLabel:'אייקון (אימוג׳י)', color:'צבע', cancel:'ביטול', ok:'אישור',
+    unauth:'אין הרשאה ({s}). פתח מחדש דרך pair.html', unsaved:'יש שינויים שלא נשמרו', noButtons:'אין כפתורים',
+    up:'למעלה', down:'למטה', edit:'ערוך', duplicate:'שכפל', del:'מחק',
+    confirmDel:'למחוק את הכפתור "{name}"?', copySuffix:' (עותק)', defaultGroup:'אפליקציות',
+    editButton:'עריכת כפתור', newButton:'כפתור חדש',
+    errLabel:'צריך תווית', errApp:'שם אפליקציה לא תקין', errUrl:'הקישור חייב להתחיל ב-http:// או https://',
+    errPhone:'מספר טלפון: 7 עד 15 ספרות, כולל קידומת מדינה', errEmail:'כתובת מייל לא תקינה',
+    buttonsSaved:'הכפתורים נשמרו ✓', saveFailed:'שמירה נכשלה: ', saved:'נשמר ✓',
+    chooseFile:'בחר קובץ', fileTooBig:'הקובץ גדול מ-1MB', logoUploaded:'הלוגו הועלה ✓', uploadFailed:'העלאה נכשלה: ', logoRemoved:'הלוגו הוסר',
+    confirmRotate:'לאפס את המפתח ולנתק את כל המכשירים?', rotated:'המפתח אופס. צמד מחדש עם קוד ה-QR', versionPrefix:'גרסה '
+  } : {
+    studioSub:'Local editor · available only on this computer', buttonBoard:'Button board', addBtn:'+ Add button', saveButtons:'Save buttons',
+    branding:'Branding', panelTitle:'Panel title', panelSubtitle:'Subtitle', accentColor:'Accent color', logo:'Logo',
+    uploadLogo:'Upload logo', removeLogo:'Remove logo', logoHint:'PNG, JPEG or WebP up to 1MB', saveSettings:'Save branding & display',
+    layoutTitle:'Grid layout & display', columns:'Columns', buttonScale:'Button size', scaleCompact:'Compact', scaleNormal:'Normal', scaleLarge:'Large',
+    oledAfter:'OLED screensaver after', saverOff:'Off', saver1:'1 minute', saver3:'3 minutes', saver5:'5 minutes',
+    pairTitle:'Pair iPhone', pairLocal:'Computer name (.local)', pairIp:'IP', pairDesc:'Scan with your iPhone camera (same Wi-Fi). Address:', pairWarn:'This QR code contains your access key. Do not screenshot or share it.',
+    previewTitle:'Phone preview', modeRemote:'Remote', modeDash:'Dashboard', layout:'Layout',
+    previewNote:'The real phone panel at 375 × 667. Saved changes appear here and on paired phones. Title and logo show in the Dashboard layout. The switch also sets the layout in this browser; each phone keeps its own.',
+    security:'Security', rotateNote:'Resetting the key disconnects all paired phones. You will need to scan the QR code again.', rotateBtn:'Reset key & disconnect all devices',
+    dlgButton:'Button', label:'Label', group:'Group', action:'Action',
+    act_open_app:'Open app', act_open_url:'Open link (http/https)', act_whatsapp:'WhatsApp', act_mailto:'Send email',
+    act_media_play_pause:'Media: Play / Pause', act_media_next:'Media: Next', act_media_prev:'Media: Previous',
+    act_volume_mute:'Volume: Mute', act_volume_up:'Volume: Up', act_volume_down:'Volume: Down',
+    act_toggle_dark_mode:'Toggle Dark Mode', act_screenshot:'Screenshot', act_lock_screen:'Lock screen',
+    appName:'App name', urlLabel:'URL (http:// or https://)', phoneLabel:'Phone number (digits only, with country code)',
+    msgLabel:'Prefilled message (optional)', emailLabel:'Email address', subjectLabel:'Subject (optional)',
+    size:'Size', sz_1x1:'Regular (1x1)', sz_2x1:'Wide (2x1)', sz_1x2:'Tall (1x2)', sz_2x2:'Large (2x2)',
+    iconLabel:'Icon (emoji)', color:'Color', cancel:'Cancel', ok:'OK',
+    unauth:'Unauthorized ({s}). Reopen via pair.html', unsaved:'Unsaved changes', noButtons:'No buttons',
+    up:'Move up', down:'Move down', edit:'Edit', duplicate:'Duplicate', del:'Delete',
+    confirmDel:'Delete button "{name}"?', copySuffix:' (copy)', defaultGroup:'Apps',
+    editButton:'Edit button', newButton:'New button',
+    errLabel:'Label is required', errApp:'Invalid app name', errUrl:'URL must start with http:// or https://',
+    errPhone:'Phone: 7 to 15 digits including country code', errEmail:'Invalid email address',
+    buttonsSaved:'Buttons saved ✓', saveFailed:'Save failed: ', saved:'Saved ✓',
+    chooseFile:'Choose a file', fileTooBig:'File is larger than 1MB', logoUploaded:'Logo uploaded ✓', uploadFailed:'Upload failed: ', logoRemoved:'Logo removed',
+    confirmRotate:'Reset the access key and disconnect all devices?', rotated:'Key reset. Pair again with the QR code', versionPrefix:'v'
+  };
+  function tr(k){ return I18N[k] || k; }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function(n){ n.textContent = tr(n.dataset.i18n); });
+
+  // phone preview: the panel keeps its layout in localStorage (dp_mode), shared with this same-origin page
+  function pvPressed(m){
+    $('pvRemote').setAttribute('aria-pressed', m === 'dash' ? 'false' : 'true');
+    $('pvDash').setAttribute('aria-pressed', m === 'dash' ? 'true' : 'false');
+  }
+  function pvMode(m){
+    try { localStorage.setItem('dp_mode', m); } catch (e) {}
+    pvPressed(m);
+    try { $('pv').contentWindow.location.reload(); } catch (e) { $('pv').src = '/'; }
+  }
+  $('pv').title = tr('previewTitle');
+  $('pvRemote').parentNode.setAttribute('aria-label', tr('layout'));
+  try { pvPressed(localStorage.getItem('dp_mode')); } catch (e) {}
+  $('pvRemote').onclick = function(){ pvMode('remote'); };
+  $('pvDash').onclick = function(){ pvMode('dash'); };
+  if (IS_HE){
+    var gl = $('groupList');
+    if (gl){ gl.innerHTML = '<option value="אפליקציות"></option><option value="קישורים"></option><option value="תקשורת"></option>'; }
+    $('fPhone').placeholder = '972501234567';
+  }
+  var PALETTE = ['#388bfd','#2ea043','#da3633','#d29922','#8957e5','#d97757','#8b949e','#db61a2','#1f9aaa'];
+  var EMOJIS = ['✳️','📧','📅','📝','💻','🗂️','🐙','✉️','🗓️','💬','📞','🧭','🎵','📷','🔗','⭐','🚀','📁','🧠','🛠️','🌐','🏠','❤️','✅'];
+  var SIZES = IS_HE ? {'1x1':'רגיל','2x1':'רחב','1x2':'גבוה','2x2':'גדול'} : {'1x1':'1x1','2x1':'2x1','1x2':'1x2','2x2':'2x2'};
+  var ACTION_LBL = IS_HE ? {open_app:'אפליקציה', open_url:'קישור', whatsapp:'WhatsApp', mailto:'מייל', media_play_pause:'נגן/השהה', media_next:'הבא', media_prev:'הקודם',
+    volume_mute:'השתק', volume_up:'הגבר', volume_down:'הנמך', toggle_dark_mode:'מצב כהה', screenshot:'צילום מסך', lock_screen:'נעילה'} :
+    {open_app:'App', open_url:'Link', whatsapp:'WhatsApp', mailto:'Email', media_play_pause:'Play/Pause', media_next:'Next', media_prev:'Previous',
+    volume_mute:'Mute', volume_up:'Vol +', volume_down:'Vol -', toggle_dark_mode:'Dark Mode', screenshot:'Screenshot', lock_screen:'Lock'};
+  var buttons = [], config = {}, dirty = false, editIndex = -1, editColor = '#388bfd', accent = '#388bfd';
+
+  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function clear(node){ while (node.firstChild) node.removeChild(node.firstChild); }
+  var msgTimer;
+  function msg(t){ var m = $('msg'); m.textContent = t; m.className = 'show'; clearTimeout(msgTimer); msgTimer = setTimeout(function(){ m.className = ''; }, 2200); }
+
+  function api(method, path, body, raw){
+    var opts = {method: method, credentials: 'same-origin', cache: 'no-store', headers: {}};
+    if (raw){ opts.body = body; opts.headers['Content-Type'] = 'application/octet-stream'; }
+    else if (body !== undefined){ opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }
+    return fetch(path, opts).then(function(r){
+      if (r.status === 401 || r.status === 403){ msg(tr('unauth').replace('{s}', r.status)); }
+      return r.json().catch(function(){ return {}; }).then(function(j){ return {status: r.status, body: j}; });
+    });
+  }
+
+  function target(b){
+    if (b.action === 'open_app') return b.app || '';
+    if (b.action === 'open_url') return b.url || '';
+    if (b.action === 'whatsapp') return 'wa.me/' + (b.phone || '');
+    if (b.action === 'mailto') return b.email || '';
+    return '';
+  }
+
+  function setDirty(v){ dirty = v; $('dirtyButtons').textContent = v ? tr('unsaved') : ''; }
+
+  function renderList(){
+    var list = $('list'); clear(list);
+    if (!buttons.length){ list.appendChild(el('div', 'muted', tr('noButtons'))); return; }
+    buttons.forEach(function(b, i){
+      var it = el('div', 'item');
+      it.style.setProperty('--accent', /^#[0-9a-fA-F]{6}$/.test(b.color) ? b.color : '#388bfd');
+      it.appendChild(el('div', 'ico', b.icon || '🔘'));
+      var mid = el('div');
+      var t = el('div', 't', b.label || b.id);
+      t.appendChild(el('span', 'badge', ACTION_LBL[b.action] || b.action));
+      t.appendChild(el('span', 'badge', SIZES[b.size] || SIZES['1x1']));
+      if (b.group) t.appendChild(el('span', 'badge', b.group));
+      mid.appendChild(t);
+      mid.appendChild(el('div', 's', target(b)));
+      it.appendChild(mid);
+      var acts = el('div', 'acts');
+      [['↑', tr('up'), function(){ move(i, -1); }, i === 0],
+       ['↓', tr('down'), function(){ move(i, 1); }, i === buttons.length - 1],
+       [tr('edit'), tr('edit'), function(){ openEditor(i); }, false],
+       [tr('duplicate'), tr('duplicate'), function(){ duplicate(i); }, false],
+       [tr('del'), tr('del'), function(){ remove(i); }, false]].forEach(function(a){
+        var btn = el('button', 'small', a[0]); btn.title = a[1]; btn.disabled = a[3]; btn.onclick = a[2]; acts.appendChild(btn);
+      });
+      it.appendChild(acts);
+      list.appendChild(it);
+    });
+  }
+
+  function move(i, d){ var j = i + d; if (j < 0 || j >= buttons.length) return; var t = buttons[i]; buttons[i] = buttons[j]; buttons[j] = t; setDirty(true); renderList(); }
+  function remove(i){ if (!confirm(tr('confirmDel').replace('{name}', buttons[i].label || buttons[i].id))) return; buttons.splice(i, 1); setDirty(true); renderList(); }
+  function uniqueId(base){
+    base = (base || 'button').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 30) || 'button';
+    var id = base, n = 2;
+    while (buttons.some(function(b){ return b.id === id; })){ id = base + '-' + n; n++; }
+    return id;
+  }
+  function duplicate(i){ var c = JSON.parse(JSON.stringify(buttons[i])); c.id = uniqueId(c.id + '-copy'); c.label = (c.label || c.id) + tr('copySuffix'); buttons.splice(i + 1, 0, c); setDirty(true); renderList(); }
+
+  function palette(container, current, onPick){
+    clear(container);
+    PALETTE.forEach(function(c){
+      var s = el('button', 'swatch' + (c.toLowerCase() === (current || '').toLowerCase() ? ' sel' : ''));
+      s.type = 'button'; s.style.background = c; s.title = c;
+      s.onclick = function(){ onPick(c); Array.prototype.forEach.call(container.children, function(x){ x.classList.remove('sel'); }); s.classList.add('sel'); };
+      container.appendChild(s);
+    });
+  }
+
+  function showFields(){
+    var a = $('fAction').value;
+    $('fldApp').hidden = a !== 'open_app';
+    $('fldUrl').hidden = a !== 'open_url';
+    $('fldWa').hidden = a !== 'whatsapp';
+    $('fldMail').hidden = a !== 'mailto';
+  }
+  $('fAction').onchange = showFields;
+
+  function openEditor(i){
+    editIndex = i;
+    var b = i >= 0 ? buttons[i] : {label: '', group: tr('defaultGroup'), action: 'open_app', size: '1x1', icon: '🚀', color: '#388bfd'};
+    $('dlgTitle').textContent = i >= 0 ? tr('editButton') : tr('newButton');
+    $('fLabel').value = b.label || '';
+    $('fGroup').value = b.group || '';
+    $('fAction').value = b.action || 'open_app';
+    $('fApp').value = b.app || '';
+    $('fUrl').value = b.url || '';
+    $('fPhone').value = b.phone || '';
+    $('fMessage').value = b.message || '';
+    $('fEmail').value = b.email || '';
+    $('fSubject').value = b.subject || '';
+    $('fSize').value = b.size || '1x1';
+    $('fIcon').value = b.icon || '';
+    editColor = b.color || '#388bfd';
+    palette($('colorPalette'), editColor, function(c){ editColor = c; });
+    $('dlgError').textContent = '';
+    showFields();
+    $('editDlg').showModal();
+  }
+
+  function validateClient(b){
+    if (!b.label) return tr('errLabel');
+    if (b.action === 'open_app' && (!b.app || /^[\-]/.test(b.app) || /[\/\\:]/.test(b.app))) return tr('errApp');
+    if (b.action === 'open_url' && !/^https?:\/\/[^\s]+$/i.test(b.url)) return tr('errUrl');
+    if (b.action === 'whatsapp' && !/^[0-9]{7,15}$/.test(b.phone)) return tr('errPhone');
+    if (b.action === 'mailto' && !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(b.email)) return tr('errEmail');
+    return '';
+  }
+
+  $('dlgCancel').onclick = function(){ $('editDlg').close(); };
+  $('dlgOk').onclick = function(){
+    var a = $('fAction').value;
+    var b = {id: editIndex >= 0 ? buttons[editIndex].id : '', label: $('fLabel').value.trim(), group: $('fGroup').value.trim(),
+             action: a, size: $('fSize').value, icon: $('fIcon').value.trim() || '🔘', color: editColor};
+    if (a === 'open_app') b.app = $('fApp').value.trim();
+    if (a === 'open_url') b.url = $('fUrl').value.trim();
+    if (a === 'whatsapp'){ b.phone = $('fPhone').value.replace(/[\s\-()+]/g, ''); b.message = $('fMessage').value; }
+    if (a === 'mailto'){ b.email = $('fEmail').value.trim(); b.subject = $('fSubject').value; }
+    var err = validateClient(b);
+    if (err){ $('dlgError').textContent = err; return; }
+    if (editIndex >= 0) buttons[editIndex] = b;
+    else { b.id = uniqueId(b.app || b.label || a); buttons.push(b); }
+    setDirty(true); renderList(); $('editDlg').close();
+  };
+  $('addBtn').onclick = function(){ openEditor(-1); };
+
+  $('saveButtons').onclick = function(){
+    api('PUT', '/api/admin/shortcuts', {buttons: buttons}).then(function(r){
+      if (r.status === 200){ buttons = r.body.buttons; setDirty(false); renderList(); msg(tr('buttonsSaved')); }
+      else msg(tr('saveFailed') + (r.body.error || r.status));
+    });
+  };
+
+  function fillConfig(c){
+    config = c || {};
+    $('cfgTitle').value = config.title || '';
+    $('cfgSubtitle').value = config.subtitle || '';
+    accent = config.accent || '#388bfd';
+    palette($('accentPalette'), accent, function(col){ accent = col; });
+    $('cfgColumns').value = String(config.columns || 2);
+    $('cfgScale').value = config.scale || 'normal';
+    $('cfgSaver').value = String(config.screensaver_minutes == null ? 3 : config.screensaver_minutes);
+    showLogo(config.logo);
+  }
+  function showLogo(v){
+    var img = $('logoPreview');
+    if (v){ img.src = '/api/logo?v=' + encodeURIComponent(v); img.hidden = false; }
+    else { img.hidden = true; img.removeAttribute('src'); }
+  }
+  function saveConfig(part){
+    api('PUT', '/api/admin/config', part).then(function(r){
+      if (r.status === 200){ fillConfig(r.body.config); msg(tr('saved')); } else msg(tr('saveFailed') + (r.body.error || r.status));
+    });
+  }
+  $('saveSettings').onclick = function(){
+    saveConfig({
+      title: $('cfgTitle').value,
+      subtitle: $('cfgSubtitle').value,
+      accent: accent,
+      columns: parseInt($('cfgColumns').value, 10),
+      scale: $('cfgScale').value,
+      screensaver_minutes: parseInt($('cfgSaver').value, 10)
+    });
+  };
+
+  $('uploadLogo').onclick = function(){
+    var f = $('logoFile').files[0];
+    if (!f){ msg(tr('chooseFile')); return; }
+    if (f.size > 1024 * 1024){ msg(tr('fileTooBig')); return; }
+    api('POST', '/api/admin/logo', f, true).then(function(r){
+      if (r.status === 200){ showLogo(r.body.logo); msg(tr('logoUploaded')); } else msg(tr('uploadFailed') + (r.body.error || r.status));
+    });
+  };
+  $('clearLogo').onclick = function(){
+    api('DELETE', '/api/admin/logo').then(function(r){ if (r.status === 200){ showLogo(null); msg(tr('logoRemoved')); } });
+  };
+
+  $('rotate').onclick = function(){
+    if (!confirm(tr('confirmRotate'))) return;
+    api('POST', '/api/admin/rotate-token', {}).then(function(r){
+      if (r.status === 200){ msg(tr('rotated')); loadPairing(); }
+    });
+  };
+
+  function drawQr(url, host){
+    if (!window.qrcode || !url) return;
+    var qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    var doc = new DOMParser().parseFromString(qr.createSvgTag({cellSize: 6, margin: 0, scalable: true}), 'image/svg+xml');
+    clear($('qr'));
+    $('qr').appendChild(document.importNode(doc.documentElement, true));
+    $('pairHost').textContent = host || '';
+  }
+
+  function loadPairing(){
+    api('GET', '/api/admin/pairing').then(function(r){
+      if (r.status !== 200) return;
+      var b = r.body;
+      if (b.local_pair_url){
+        $('pairMode').hidden = false;
+        $('pairLocal').className = 'small primary';
+        $('pairIp').className = 'small';
+        $('pairLocal').onclick = function(){ $('pairLocal').className = 'small primary'; $('pairIp').className = 'small'; drawQr(b.local_pair_url, b.local_host); };
+        $('pairIp').onclick = function(){ $('pairIp').className = 'small primary'; $('pairLocal').className = 'small'; drawQr(b.pair_url, b.host); };
+        drawQr(b.local_pair_url, b.local_host);
+      } else {
+        $('pairMode').hidden = true;
+        drawQr(b.pair_url, b.host);
+      }
+    });
+  }
+
+  EMOJIS.forEach(function(e){ var b = el('button', '', e); b.type = 'button'; b.onclick = function(){ $('fIcon').value = e; }; $('emojiPicker').appendChild(b); });
+
+  api('GET', '/api/admin/state').then(function(r){
+    if (r.status !== 200) return;
+    buttons = r.body.buttons || [];
+    fillConfig(r.body.config);
+    $('ver').textContent = tr('versionPrefix') + (r.body.version || '');
+    renderList();
+  });
+  api('GET', '/api/admin/apps').then(function(r){
+    if (r.status !== 200) return;
+    var dl = $('appsList');
+    (r.body.apps || []).forEach(function(a){ var o = document.createElement('option'); o.value = a; dl.appendChild(o); });
+  });
+  loadPairing();
+  window.addEventListener('beforeunload', function(e){ if (dirty){ e.preventDefault(); e.returnValue = ''; } });
+})();
+</script>
+</body>
+</html>
