@@ -53,15 +53,19 @@ body.mode-remote #statsSec{margin-top:26px;border-top:1px solid var(--line);scro
 body.mode-remote .tiles{grid-auto-rows:calc(var(--row,104px) * 1.25);gap:14px}
 body.mode-remote .tile{font-size:17px}
 body.mode-remote .tile .ico{font-size:44px}
+button:focus-visible{outline:3px solid #79b8ff;outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 h2{font-size:15px;color:var(--muted);font-weight:600;margin:18px 2px 8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
 #approvals:empty{display:none}
+#approvals>.approval{max-width:640px;margin-inline:auto}
 #approvals{position:fixed;left:0;right:0;bottom:0;z-index:45;max-height:78vh;overflow:auto;padding:12px 14px calc(env(safe-area-inset-bottom) + 14px);background:rgba(11,15,20,.94);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:2px solid var(--amber);box-shadow:0 -10px 30px rgba(0,0,0,.6)}
 .approval{background:var(--card);border:1.5px solid var(--amber);border-radius:18px;padding:14px;margin-bottom:10px}
 .approval:last-child{margin-bottom:0}
 .approval .tool{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--amber);font-weight:700}
 .approval .cmd{direction:ltr;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;background:#0b0f14;border-radius:10px;padding:10px;margin:10px 0;white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto}
 .approval .detail{direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--muted);white-space:pre-wrap;word-break:break-all;max-height:120px;overflow:auto;margin-bottom:8px}
+.approval .detail.danger{color:#ff7b72;font-size:14px;font-weight:700}
 .approval .meta{font-size:12px;color:var(--muted);direction:ltr;text-align:left;margin-bottom:8px}
 .approval .trunc{font-size:13px;color:#f0b429;background:rgba(210,153,34,.14);border:1px solid rgba(210,153,34,.45);border-radius:10px;padding:8px 10px;margin:0 0 10px;line-height:1.45}
 .approval .more{font-size:13px;color:#f0b429;margin:0 0 10px}
@@ -143,9 +147,10 @@ body.mode-remote.scale-large .tile .ico{font-size:52px}
 .grp{grid-column:1 / -1}
 #drawer{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:none}
 #drawer.open{display:block}
-#drawer .panel{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px)}
+#drawer .panel{max-width:640px;margin:0 auto;max-height:92vh;overflow:auto;position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px)}
 #drawer h3{margin:0 0 12px;font-size:17px}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.opt[hidden]{display:none}
 .opt:last-child{border-bottom:0}
 .opt .name{font-weight:600}
 .opt .note{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.4}
@@ -207,13 +212,15 @@ body.saver #dim{opacity:.45}
 </section>
 </main>
 <section id="approvals"></section>
+<div class="sr" id="srAlert" role="alert"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <div id="drawer" aria-hidden="true">
-  <div class="panel">
-    <h3 data-i18n="displaySettings">Display settings</h3>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <h3 id="drawerTitle" data-i18n="displaySettings">Display settings</h3>
     <div class="opt"><div><div class="name" data-i18n="layout">Layout</div><div class="note" data-i18n="layoutNote">Remote: buttons fill the screen. Dashboard: clock and stats on top.</div></div>
       <div class="seg" role="group" data-i18n-aria="layout" aria-label="Layout"><button type="button" id="modeRemote" data-i18n="modeRemote" aria-pressed="true">Remote</button><button type="button" id="modeDash" data-i18n="modeDash" aria-pressed="false">Dashboard</button></div></div>
+    <div class="opt" id="fullOpt" hidden><div><div class="name" data-i18n="fullScreen">Full screen</div><div class="note" data-i18n="fullNote">Hides the browser bars</div></div><button class="switch" id="fullSwitch" role="switch" aria-checked="false" data-i18n-aria="fullScreen" aria-label="Full screen"></button></div>
     <div class="opt"><div><div class="name" data-i18n="keepAwake">Keep screen awake</div><div class="note" id="wakeNote" data-i18n="wakeDefault">Prevents the screen from sleeping while the panel is open</div></div><button class="switch" id="wakeSwitch" role="switch" aria-checked="false" data-i18n-aria="keepAwake" aria-label="Keep screen awake"></button></div>
     <div class="opt"><div><div class="name" data-i18n="oledSaver">OLED screensaver</div><div class="note" id="saverNote" data-i18n="oledNote">True-black background with a dim, slowly drifting clock</div></div><button class="act" id="saverNow" data-i18n="startNow">Start now</button></div>
     <div class="opt"><div><div class="name" data-i18n="ecoMode">Internal power saver</div><div class="note" data-i18n="ecoNote">Dims the display and updates stats every 15 seconds</div></div><button class="switch" id="ecoSwitch" role="switch" aria-checked="false" data-i18n-aria="ecoMode" aria-label="Internal power saver"></button></div>
@@ -236,6 +243,8 @@ body.saver #dim{opacity:.45}
     connecting:'מתחבר…', disconnected:'מנותק',
     displaySettings:'הגדרות תצוגה', buttonBoard:'לוח כפתורים', loadingButtons:'טוען כפתורים…',
     keepAwake:'השאר מסך דולק', wakeDefault:'מונע מהמסך להיכבות כל עוד הפאנל פתוח',
+    fullScreen:'מסך מלא', fullNote:'מסתיר את סרגלי הדפדפן',
+    wakeInsecure:'דפדפנים מאפשרים זאת רק ב-HTTPS, והפאנל עובד ב-HTTP ברשת המקומית. אפשר להאריך את זמן כיבוי המסך בהגדרות הטלפון',
     wakeUnsupported:'הדפדפן הזה לא תומך בהשארת מסך דולק', wakeActive:'המסך יישאר דולק כל עוד הפאנל פתוח',
     wakeReleased:'ההחזקה הופסקה זמנית; תחזור כשהפאנל פתוח',
     wakeBlocked:'לא ניתן להשאיר את המסך דולק. ייתכן שמצב חיסכון בסוללה פעיל או שהדפדפן חסם',
@@ -258,6 +267,8 @@ body.saver #dim{opacity:.45}
     connecting:'Connecting…', disconnected:'Disconnected',
     displaySettings:'Display settings', buttonBoard:'Button board', loadingButtons:'Loading buttons…',
     keepAwake:'Keep screen awake', wakeDefault:'Prevents the screen from sleeping while the panel is open',
+    fullScreen:'Full screen', fullNote:'Hides the browser bars',
+    wakeInsecure:'Browsers allow this only over HTTPS, and the panel uses HTTP on your network. Set a longer screen timeout in the phone settings instead',
     wakeUnsupported:'This browser does not support keeping the screen awake', wakeActive:'Screen will stay awake while the panel is open',
     wakeReleased:'Wake lock paused; it will resume when the panel is open',
     wakeBlocked:'Could not keep screen awake. Low Power Mode or the browser may have blocked it',
@@ -282,7 +293,7 @@ body.saver #dim{opacity:.45}
   Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-aria]'), function(n){ n.setAttribute('aria-label', tr(n.dataset.i18nAria)); });
   $('mini').title = tr('showStats');
   var state = null, skew = 0, busy = {};
-  var STATE_LBL = IS_HE ? {active:'פעיל', waiting:'ממתין לאישור', idle:'לא פעיל'} : {active:'Active', waiting:'Waiting for approval', idle:'Idle'};
+  var STATE_LBL = IS_HE ? {active:'פעיל', waiting:'ממתין', idle:'לא פעיל'} : {active:'Active', waiting:'Waiting', idle:'Idle'};
   var KIND_LBL = IS_HE ? {approval_request:'בקשת אישור', decision_allow:'אושר', decision_deny:'נדחה', decision_terminal:'הועבר לטרמינל', timeout:'פג זמן', cancelled:'בוטל',
     Notification:'התראה', Stop:'סיום', PostToolUse:'כלי', PreToolUse:'כלי', UserPromptSubmit:'בקשה',
     SessionStart:'סשן', SessionEnd:'סשן', PermissionRequest:'אישור'} : {approval_request:'Approval', decision_allow:'Allowed', decision_deny:'Denied', decision_terminal:'Terminal', timeout:'Timed out', cancelled:'Cancelled',
@@ -387,7 +398,7 @@ body.saver #dim{opacity:.45}
         top.appendChild(el('span', 'count', ''));
         card.appendChild(top);
         card.appendChild(el('div', 'cmd', a.summary || tr('noDetails')));
-        if (a.detail) card.appendChild(el('div', 'detail', a.detail));
+        if (a.detail) card.appendChild(el('div', /^dangerously\w*: true/m.test(a.detail) ? 'detail danger' : 'detail', a.detail));
         if (a.cwd) card.appendChild(el('div', 'meta', a.cwd));
         if (a.truncated) card.appendChild(el('div', 'trunc', tr('truncatedWarn')));
         card.appendChild(el('div', 'bar')).appendChild(el('i'));
@@ -405,6 +416,7 @@ body.saver #dim{opacity:.45}
           btns.appendChild(allow);
         }
         card.appendChild(btns);
+        $('srAlert').textContent = tr('approvalTitle') + a.tool_name;
         if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
       }
       card.dataset.expires = a.expires_at;
@@ -590,18 +602,36 @@ body.saver #dim{opacity:.45}
 
   // ---------------- settings drawer
   var drawer = $('drawer');
-  $('settingsBtn').onclick = function(){ drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); };
-  $('drawerClose').onclick = function(){ drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); };
+  $('settingsBtn').onclick = function(){ drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); $('drawerClose').focus({preventScroll: true}); };
+  $('drawerClose').onclick = function(){ drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); $('settingsBtn').focus({preventScroll: true}); };
+  document.addEventListener('keydown', function(e){
+    if (!drawer.classList.contains('open')) return;
+    if (e.key === 'Escape'){ $('drawerClose').onclick(); return; }
+    if (e.key !== 'Tab') return;
+    var f = Array.prototype.filter.call(drawer.querySelectorAll('button'), function(b){ return b.offsetParent; });
+    var edge = e.shiftKey ? f[0] : f[f.length - 1];
+    if (document.activeElement === edge){ e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+  });
   drawer.addEventListener('click', function(e){ if (e.target === drawer) $('drawerClose').onclick(); });
   function setSwitch(btn, on){ btn.classList.toggle('on', !!on); btn.setAttribute('aria-checked', on ? 'true' : 'false'); }
   function lsGet(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); } catch (e) {} }
 
+  // ---------------- full screen (Android; iPhone gets it from the Home Screen icon)
+  if (document.fullscreenEnabled && window.top === window){
+    $('fullOpt').hidden = false;
+    $('fullSwitch').onclick = function(){
+      var p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+      if (p && p.catch) p.catch(function(){});
+    };
+    document.addEventListener('fullscreenchange', function(){ setSwitch($('fullSwitch'), !!document.fullscreenElement); });
+  }
+
   // ---------------- Wake Lock
   var wakeWanted = lsGet('dp_wake') === '1', wakeLock = null;
   function wakeNote(t){ $('wakeNote').textContent = t; }
   function requestWake(){
-    if (!('wakeLock' in navigator)){ wakeNote(tr('wakeUnsupported')); setSwitch($('wakeSwitch'), false); return; }
+    if (!('wakeLock' in navigator)){ wakeNote(tr(window.isSecureContext === false ? 'wakeInsecure' : 'wakeUnsupported')); wakeWanted = false; lsSet('dp_wake', '0'); setSwitch($('wakeSwitch'), false); return; }
     navigator.wakeLock.request('screen').then(function(lock){
       wakeLock = lock;
       wakeNote(tr('wakeActive'));

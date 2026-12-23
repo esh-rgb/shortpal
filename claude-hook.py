@@ -75,11 +75,11 @@ def main():
     if event == "PreToolUse":
         out = {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                       "permissionDecision": decision,
-                                      "permissionDecisionReason": "ShortPal (iPhone): " + decision}}
+                                      "permissionDecisionReason": "ShortPal (phone): " + decision}}
     else:
         d = {"behavior": decision}
         if decision == "deny":
-            d["message"] = "Denied from ShortPal on the iPhone."
+            d["message"] = "Denied from ShortPal on the phone."
         out = {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": d}}
     sys.stdout.write(json.dumps(out) + "\n")
     return 0

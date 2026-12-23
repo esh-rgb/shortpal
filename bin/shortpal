@@ -31,7 +31,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 ROOT = Path(__file__).resolve().parent.parent
 # a home made before the rename to ShortPal keeps working, so paired phones stay paired
 _LEGACY_HOME = Path.home() / ".desk-panel"

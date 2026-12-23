@@ -28,7 +28,7 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(HERE, "public")
 # a home made before the rename to ShortPal keeps working, so paired phones stay paired
@@ -997,8 +997,8 @@ def write_pair_file(port):
  .mode button.on{background:#388bfd;border-color:#388bfd;color:#fff;font-weight:700}
  a.studio{display:inline-block;margin-top:14px;background:#388bfd;color:#fff;text-decoration:none;font-weight:700;font-size:18px;padding:14px 26px;border-radius:14px}
 </style></head><body>
-<h1 id="tTitle">Pair your iPhone</h1>
-<p id="tDesc">Scan this QR code with your iPhone camera (on the same Wi-Fi), then optionally add it to your Home Screen: Share → "Add to Home Screen".</p>
+<h1 id="tTitle">Pair your phone</h1>
+<p id="tDesc">Scan this QR code with your phone camera (on the same Wi-Fi). To keep it on your Home Screen: on iPhone, Share → "Add to Home Screen"; on Android, Chrome menu ⋮ → "Add to Home screen".</p>
 <div class="mode" id="modeBar" hidden>
   <button type="button" id="btnLocal" class="on">Computer name (.local)</button>
   <button type="button" id="btnIp">IP</button>
@@ -1016,8 +1016,8 @@ def write_pair_file(port):
     document.documentElement.lang = 'he';
     document.documentElement.dir = 'rtl';
     document.title = 'צימוד ShortPal';
-    document.getElementById('tTitle').textContent = 'צימוד ה-iPhone לפאנל';
-    document.getElementById('tDesc').textContent = 'סרוק את הקוד במצלמה של ה-iPhone (כשהוא באותה רשת Wi-Fi), ואז אפשר להוסיף את הפאנל למסך הבית: שיתוף ← ״הוסף למסך הבית״.';
+    document.getElementById('tTitle').textContent = 'צימוד הטלפון לפאנל';
+    document.getElementById('tDesc').textContent = 'סרוק את הקוד במצלמת הטלפון (כשהוא באותה רשת Wi-Fi). להוספה למסך הבית: ב-iPhone, שיתוף ← ״הוסף למסך הבית״. באנדרואיד, תפריט ⋮ ב-Chrome ← ״הוספה למסך הבית״.';
     document.getElementById('tAddr').textContent = 'כתובת השרת:';
     document.getElementById('tWarn').textContent = 'הקובץ הזה מכיל את מפתח הגישה. אל תשתף אותו ואל תשלח צילום שלו.';
     document.getElementById('tStudio').textContent = 'פתח פאנל עריכה מקומי';
@@ -1074,7 +1074,7 @@ LOCKED_PAGE = """<!doctype html>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
 .c{max-width:380px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}.lock{font-size:48px}</style></head>
 <body><div class="c"><div class="lock">🔒</div><h1>Panel locked</h1>
-<p>To pair this device, open <b>pair.html</b> in <code>~/.shortpal</code> on your Mac and scan the QR code with your iPhone camera.</p></div></body></html>"""
+<p>To pair this device, open <b>pair.html</b> in <code>~/.shortpal</code> on your computer and scan the QR code with your phone camera.</p></div></body></html>"""
 
 LOCKED_PAGE_HE = """<!doctype html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8">
@@ -1084,7 +1084,7 @@ LOCKED_PAGE_HE = """<!doctype html>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
 .c{max-width:380px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}.lock{font-size:48px}</style></head>
 <body><div class="c"><div class="lock">🔒</div><h1>הפאנל נעול</h1>
-<p>כדי לחבר את המכשיר הזה, פתח ב-Mac את הקובץ <b>pair.html</b> שבתיקייה ‎<code>~/.shortpal</code> וסרוק את קוד ה-QR במצלמה של ה-iPhone.</p></div></body></html>"""
+<p>כדי לחבר את המכשיר הזה, פתח במחשב את הקובץ <b>pair.html</b> שבתיקייה ‎<code>~/.shortpal</code> וסרוק את קוד ה-QR במצלמת הטלפון.</p></div></body></html>"""
 
 STATIC = {
     "/manifest.json": ("manifest.json", "application/manifest+json"),
@@ -1102,7 +1102,7 @@ STUDIO_UNAUTHORIZED_PAGE = """<!doctype html>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
 .c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}</style></head>
 <body><div class="c"><div style="font-size:48px">🔒</div><h1>Open Studio from the pairing page</h1>
-<p>Open the local pairing page on your Mac and click "Open local Studio editor":</p>
+<p>Open the local pairing page on your computer and click "Open local Studio editor":</p>
 <p><code>open ~/.shortpal/pair.html</code></p>
 <p>Or in the terminal: <code>shortpal studio</code></p></div></body></html>"""
 
@@ -1113,7 +1113,7 @@ STUDIO_UNAUTHORIZED_PAGE_HE = """<!doctype html>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
 .c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}</style></head>
 <body><div class="c"><div style="font-size:48px">🔒</div><h1>צריך להיכנס ל-Studio דרך דף הצימוד</h1>
-<p>פתח ב-Mac את דף הצימוד ולחץ על ״פתח פאנל עריכה מקומי״:</p>
+<p>פתח במחשב את דף הצימוד ולחץ על ״פתח פאנל עריכה מקומי״:</p>
 <p><code>open ~/.shortpal/pair.html</code></p>
 <p>או בטרמינל: <code>shortpal studio</code></p></div></body></html>"""
 

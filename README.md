@@ -32,7 +32,10 @@ The commands below assume `bin/` is on your `PATH` (`export PATH="$PWD/bin:$PATH
 2. Run `shortpal pair` to see the path of the pairing page, then open that file
    (`~/.shortpal/pair.html`) on the computer. It shows a QR code.
 3. Scan the QR code with the phone camera while the phone is on the same Wi-Fi.
-4. Optional: in Safari use Share -> **Add to Home Screen** to get a full-screen app.
+4. Optional, to open it like an app:
+   - iPhone: in Safari, Share -> **Add to Home Screen** gives a full-screen app.
+   - Android: in Chrome, menu ⋮ -> **Add to Home screen** adds an icon. For full screen, turn on
+     **Display settings → Full screen** in the panel.
 
 The QR code contains your personal access key. Keep `pair.html` private.
 To unpair every device, stop the server, delete `~/.shortpal/token`, and start again; then pair again.
@@ -129,7 +132,7 @@ Open the pairing page on the computer:
     # or
     ./bin/shortpal studio
 
-It shows the iPhone QR code and an **Open local Studio editor** button that signs in and opens
+It shows the phone QR code and an **Open local Studio editor** button that signs in and opens
 `http://127.0.0.1:8787/studio`. Studio also shows the live QR code, so pairing and editing are on one screen.
 
 Studio can:
@@ -144,7 +147,7 @@ Studio can:
 Studio and its API work only from the computer itself (loopback) and still require the access key.
 Requests from the phone or other network devices get 403. Changes appear on paired phones immediately.
 
-## iPhone display controls
+## Phone display controls
 
 The UI defaults to English (`LTR`) and automatically switches to Hebrew (`RTL`) when the browser language is Hebrew.
 
@@ -161,8 +164,9 @@ Under the stats, a line shows how fresh the data is; it turns amber when updates
 
 Tap the settings icon in the panel header:
 - **Layout**: Remote or Dashboard (see above).
-- **Keep screen awake (Wake Lock)**: keeps the screen on while the panel is open, when the browser supports it.
-  If it is blocked (for example by Low Power Mode), a note explains it.
+- **Full screen**: hides the browser bars, where the browser supports it (Android).
+- **Keep screen awake (Wake Lock)**: browsers allow this only on secure (HTTPS) pages, so over plain Wi-Fi HTTP the
+  switch explains that and stays off. Set a longer screen timeout in the phone settings instead.
 - **OLED screensaver**: a true-black screen with a dim clock that moves slowly. It starts after the configured
   idle time or with **Start now**, and closes on tap or when a Claude Code approval arrives.
 - **Internal power saver**: dims the display and updates stats every 15 seconds instead of 3.
