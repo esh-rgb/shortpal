@@ -74,6 +74,10 @@ Each button maps to a fixed action type, executed as an argument list with `shel
 | `mailto` | `open mailto:<email>[?subject=...]` | email format check; subject URL-encoded |
 | media, volume, dark mode, screenshot, lock screen | fixed `osascript` / `screencapture` / `pmset` commands | no user input |
 
+On Windows the same validated buttons map to `ShellExecute` (links and Start menu apps, looked up by exact name),
+fixed key presses, a fixed registry value (dark mode) and `LockWorkStation`. File permissions there come from the
+user's profile folder, since Windows has no `600`/`700` modes.
+
 There is no action that runs arbitrary commands, and no request field is ever executed.
 Invalid entries are skipped when the file is read and rejected when saved from Studio.
 

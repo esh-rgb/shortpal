@@ -42,12 +42,20 @@ PID_FILE = DATA / "server.pid"
 LOG_FILE = DATA / "server.log"
 PAIR_FILE = DATA / "pair.html"
 TOKEN_FILE = DATA / "token"
+IS_WIN = os.name == "nt"
+if IS_WIN:
+    sys.path.insert(0, str(ROOT))
+    import winplat
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def running_pid():
     try:
         pid = int(PID_FILE.read_text().strip())
+        if IS_WIN:
+            image = os.path.basename(winplat.process_image(pid) or "").lower()
+            # no command line to check here, so a reused pid is told apart by the port answering
+            return pid if image.startswith("py") and healthy() else None
         os.kill(pid, 0)
     except Exception:
         return None
@@ -73,7 +81,8 @@ def port_busy():
     s = socket.socket()
     # The server sets allow_reuse_address, so TIME_WAIT sockets left by closed
     # connections do not stop it from binding. Probe the same way.
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if not IS_WIN:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         s.bind(("0.0.0.0", PORT))
         return False
@@ -122,7 +131,8 @@ def cmd_start():
         print("Port %d is already in use by another program. Set SHORTPAL_PORT to a free port." % PORT)
         return 1
     DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
-    kwargs = {"start_new_session": True} if os.name == "posix" else {}
+    kwargs = ({"creationflags": winplat.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if IS_WIN else
+              {"start_new_session": True})
     # the server keeps its own copy of the log descriptor; this process can close it right away
     if LOG_FILE.exists() and LOG_FILE.stat().st_size > 1024 * 1024:
         os.replace(LOG_FILE, str(LOG_FILE) + ".1")  # keep one previous log
@@ -144,6 +154,8 @@ def cmd_start():
 def cmd_run():
     check_python()
     os.chdir(ROOT)
+    if IS_WIN:
+        return subprocess.call([sys.executable, str(ROOT / "server.py")])
     os.execv(sys.executable, [sys.executable, str(ROOT / "server.py")])
 
 
@@ -172,14 +184,21 @@ def cmd_status():
     return 3
 
 
+def open_local(path):
+    if IS_WIN:
+        os.startfile(str(path))
+    elif sys.platform == "darwin":
+        subprocess.run(["open", str(path)])
+
+
 def cmd_pair():
     if not PAIR_FILE.exists():
         print("No pairing page yet. Run: shortpal start")
         return 1
     print("Pairing page (contains your access key, keep it private): %s" % PAIR_FILE)
     print("Open it on this computer and scan the QR code with your phone camera (same Wi-Fi).")
-    if "--open" in sys.argv and sys.platform == "darwin":
-        subprocess.run(["open", str(PAIR_FILE)])
+    if "--open" in sys.argv:
+        open_local(PAIR_FILE)
     return 0
 
 
@@ -191,7 +210,9 @@ def cmd_doctor():
         ok = False
     print("install dir: %s" % ROOT)
     print("data dir: %s" % DATA)
-    if TOKEN_FILE.exists():
+    if TOKEN_FILE.exists() and IS_WIN:
+        print("token: present (protected by your Windows user folder)")
+    elif TOKEN_FILE.exists():
         mode = TOKEN_FILE.stat().st_mode & 0o777
         print("token: present, permissions %o%s" % (mode, "" if mode == 0o600 else "  (should be 600)"))
         ok = ok and mode == 0o600
@@ -205,7 +226,7 @@ def cmd_doctor():
     else:
         print("port %d: %s" % (PORT, "in use by ShortPal" if pid else "free"))
     print("LAN address: %s:%d" % (lan_ip(), PORT))
-    for f in ("server.py", "claude-hook.py", "install-claude-hooks.py", "public/index.html", "vendor/qrcode.js"):
+    for f in ("server.py", "claude-hook.py", "install-claude-hooks.py", "public/index.html", "vendor/qrcode.js") + (("winplat.py",) if IS_WIN else ()):
         if not (ROOT / f).exists():
             print("missing file: %s" % f)
             ok = False
@@ -456,7 +477,8 @@ def cmd_init(args):
     else:
         interactive = sys.stdin.isatty()
         print("ShortPal - הגדרת לוח הכפתורים (רק על המחשב הזה)\n")
-        for i, b in enumerate(INIT_PRESETS, 1):
+        presets = [srv.localize_app(b) for b in INIT_PRESETS]
+        for i, b in enumerate(presets, 1):
             target = b.get("app") or b.get("url")
             print("  %2d. %s %-14s %-12s %s" % (i, b["icon"], b["label"], b["group"], target))
         print("\nהקלד מספרי כפתורים מופרדים ברווח, או Enter לכל כפתורי ברירת המחדל.")
@@ -474,9 +496,9 @@ def cmd_init(args):
             nums = [n for n in re.split(r"[\s,]+", line) if n]
             seen = set()
             for n in nums:
-                if n.isdigit() and 1 <= int(n) <= len(INIT_PRESETS) and int(n) not in seen:
+                if n.isdigit() and 1 <= int(n) <= len(presets) and int(n) not in seen:
                     seen.add(int(n))
-                    chosen.append(dict(INIT_PRESETS[int(n) - 1]))
+                    chosen.append(presets[int(n) - 1])
                 else:
                     print("  (מדלג על '%s')" % n)
         used = {b["id"] for b in chosen}
@@ -548,8 +570,8 @@ def cmd_studio(args):
         srv.write_pair_file(PORT)
     print("Studio + QR page (contains your access key, keep it private): %s" % PAIR_FILE)
     print("Studio address (this computer only): http://127.0.0.1:%d/studio" % PORT)
-    if "--no-open" not in args and sys.platform == "darwin":
-        subprocess.run(["open", str(PAIR_FILE)])
+    if "--no-open" not in args:
+        open_local(PAIR_FILE)
     return 0
 
 
@@ -564,6 +586,9 @@ PEPPER = r"""
 
 
 def main():
+    if IS_WIN:  # legacy code pages cannot print the Hebrew text and emoji
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     args = sys.argv[1:]
     cmd = args[0] if args else "help"
     if cmd in ("-h", "--help", "help"):

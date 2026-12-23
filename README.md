@@ -7,7 +7,7 @@ A secure local panel for your phone. Open it in Safari (or any browser) over you
 - watch **computer stats**: CPU, RAM, battery, disk free space and uptime.
 
 No cloud, no accounts, no external dependencies: the server is Python 3.9+ standard library only.
-macOS is the primary target (stats use macOS tools); Linux works with fallbacks.
+It runs on **macOS** and **Windows 10/11**. On Linux the stats and link buttons work; app, media and screen buttons do not.
 
 ## Install
 
@@ -17,6 +17,12 @@ Requirements: Python 3.9 or newer.
     cd shortpal
     ./bin/shortpal init        # optional onboarding: choose your button-board apps and links
     ./bin/shortpal start
+
+On Windows, install Python from [python.org](https://www.python.org/downloads/windows/) and run the same commands in a terminal:
+
+    bin\shortpal init
+    bin\shortpal start
+    bin\shortpal studio
 
 The commands below assume `bin/` is on your `PATH` (`export PATH="$PWD/bin:$PATH"`); otherwise run `./bin/shortpal`.
 
@@ -33,6 +39,7 @@ To unpair every device, stop the server, delete `~/.shortpal/token`, and start a
 
 On macOS the first start may show a firewall prompt asking to allow incoming connections for Python.
 Allow it for your local network so the phone can reach the panel.
+On Windows, allow Python on **Private networks** only, and check that your Wi-Fi is set as a private network.
 
 ## Commands
 
@@ -94,12 +101,14 @@ Or edit ~/.shortpal/shortcuts.json directly:
 ```
 
 - id: lowercase letters, digits, - or _; unique.
-- open_app: runs open -a "<app>". The app name cannot contain /, \ or : or start with -.
+- open_app: runs open -a "<app>" on macOS; on Windows opens the app with that Start menu name. The app name cannot contain /, \ or : or start with -.
 - open_url: runs open "<url>", only for http:// or https://.
 - whatsapp: phone (7 to 15 digits, with country code) and optional message; opens https://wa.me/<digits>.
 - mailto: email and optional subject; opens mailto:<email>.
 - size: 1x1, 2x1, 1x2 or 2x2.
 - Optional fixed actions also exist for local edits: media_play_pause, media_next, media_prev, volume_mute, volume_up, volume_down, toggle_dark_mode, screenshot, lock_screen.
+  On Windows, screenshot saves to Pictures\Screenshots. On macOS, lock_screen turns the display off; whether that also
+  locks depends on "Require password" in the system settings.
 - Invalid entries are skipped. Reload the phone page after editing.
 
 ### Button board security
@@ -211,6 +220,7 @@ the installer copies `SHORTPAL_PORT`, `SHORTPAL_HOME` and `SHORTPAL_APPROVAL_TIM
     bin/shortpal          CLI (Python)
     bin/shortpal.js       Node wrapper that calls the CLI (for a future npm package; not published)
     server.py               HTTP server, auth, SSE, approvals, stats
+    winplat.py              Windows stats and button actions
     claude-hook.py          Claude Code hook bridge
     install-claude-hooks.py safe hook installer (dry run by default, makes backups)
     public/                 phone web app and Studio editor (HTML, manifest, icons)

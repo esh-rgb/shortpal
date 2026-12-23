@@ -1,7 +1,7 @@
 {
   "name": "shortpal",
   "version": "1.2.0",
-  "description": "Secure local desk panel: see Mac stats and approve Claude Code requests from your phone's browser over Wi-Fi.",
+  "description": "Secure local desk panel: see computer stats and approve Claude Code requests from your phone's browser over Wi-Fi.",
   "license": "MIT",
   "bin": {
     "shortpal": "bin/shortpal.js"
@@ -9,6 +9,7 @@
   "files": [
     "bin/",
     "server.py",
+    "winplat.py",
     "claude-hook.py",
     "install-claude-hooks.py",
     "public/",
@@ -29,11 +30,13 @@
   },
   "os": [
     "darwin",
-    "linux"
+    "linux",
+    "win32"
   ],
   "keywords": [
     "shortpal",
     "mac",
+    "windows",
     "iphone",
     "claude-code",
     "local",

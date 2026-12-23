@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import secrets
 import select
+import shutil
 import signal
 import socket
 import subprocess
@@ -42,6 +43,10 @@ COOKIE_NAME = "dp_session"
 MAX_BODY = 256 * 1024
 ACTIVE_WINDOW = 180  # seconds since last Claude event to count as "active"
 IS_MAC = platform.system() == "Darwin"
+IS_WIN = os.name == "nt"
+if IS_WIN:
+    sys.path.insert(0, HERE)
+    import winplat
 
 
 # ---------------------------------------------------------------- token / auth
@@ -383,6 +388,14 @@ def collect_stats():
             out["uptime_seconds"] = int(time.time() - int(m.group(1)))
         cores = run(["sysctl", "-n", "hw.ncpu"]).strip()
         out["cores"] = int(cores) if cores.isdigit() else None
+    elif IS_WIN:
+        out["cpu"] = winplat.cpu()
+        out["ram"] = winplat.ram()
+        out["battery"] = winplat.battery()
+        d = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
+        out["disk"] = {"total": d.total, "free": d.free, "used": d.used}
+        out["uptime_seconds"] = winplat.uptime_seconds()
+        out["cores"] = os.cpu_count()
     else:
         out["cpu"] = linux_cpu()
         try:
@@ -462,6 +475,7 @@ ALLOWED_ACTIONS = (
     "toggle_dark_mode", "screenshot", "lock_screen",
     "open_app", "open_url", "whatsapp", "mailto",
 )
+LINK_ACTIONS = ("open_url", "whatsapp", "mailto")
 BUTTON_SIZES = ("1x1", "2x1", "1x2", "2x2")
 DEFAULT_SHORTCUTS = [
     {"id": "claude_app", "label": "Claude", "icon": "✳️", "color": "#d97757", "group": "Apps", "action": "open_app", "app": "Claude"},
@@ -475,6 +489,23 @@ DEFAULT_SHORTCUTS = [
     {"id": "google_calendar", "label": "Google Calendar", "icon": "🗓️", "color": "#388bfd", "group": "Links", "action": "open_url", "url": "https://calendar.google.com"},
     {"id": "github", "label": "GitHub", "icon": "🐙", "color": "#8957e5", "group": "Links", "action": "open_url", "url": "https://github.com"},
 ]
+# the closest Windows app for each Mac app in the starter sets (here and in bin/shortpal)
+WINDOWS_APPS = {"Mail": "Outlook", "Notes": "Notepad", "Finder": "File Explorer", "Safari": "Microsoft Edge",
+                "Messages": "Phone Link"}
+
+
+def localize_app(b):
+    """Starter button adjusted to this computer."""
+    b = dict(b)
+    new = WINDOWS_APPS.get(b.get("app")) if IS_WIN else None
+    if new:
+        if b["label"] == b["app"]:
+            b["label"] = new
+        b["app"] = new
+    return b
+
+
+DEFAULT_SHORTCUTS = [localize_app(b) for b in DEFAULT_SHORTCUTS]
 
 
 def ensure_shortcuts_file():
@@ -670,22 +701,47 @@ def build_command(b):
     return None
 
 
+def build_windows_command(b):
+    """Same contract as build_command: a validated button becomes one fixed (kind, value) pair."""
+    a = b["action"]
+    if a == "open_app":
+        return ["open_app", b["app"]]
+    if a in LINK_ACTIONS:
+        return ["startfile", build_command(b)[1]]
+    if a in ("toggle_dark_mode", "lock_screen"):
+        return [a, ""]
+    return ["keys", a] if a in ALLOWED_ACTIONS else None
+
+
+def platform_command(b):
+    if IS_WIN:
+        return build_windows_command(b)
+    argv = build_command(b)
+    if IS_MAC or DRY_RUN:
+        return argv
+    return ["xdg-open", argv[1]] if b["action"] in LINK_ACTIONS else None
+
+
 RUN_LOCK = threading.Lock()
 LAST_RUN = {}
 
 
 def run_shortcut(b):
-    argv = build_command(b)
+    argv = platform_command(b)
     if not argv:
-        return False, "unsupported action"
-    if DRY_RUN or not IS_MAC:
-        # Test mode: never perform real actions off macOS or when dry-run is set.
+        return False, "not supported on this computer"
+    if DRY_RUN:
         try:
             with open(os.path.join(HOME, "shortcuts-dryrun.log"), "a", encoding="utf-8") as f:
-                f.write(json.dumps({"id": b["id"], "argv0": argv[0], "argc": len(argv), "target": argv[-1] if argv[0] == "open" else None}, ensure_ascii=False) + "\n")
+                f.write(json.dumps({"id": b["id"], "argv0": argv[0], "argc": len(argv), "target": argv[-1] if argv[0] in ("open", "startfile", "open_app") else None}, ensure_ascii=False) + "\n")
         except OSError:
             pass
         return True, "dry-run"
+    if IS_WIN:
+        try:
+            return winplat.run_action(argv)
+        except Exception as e:
+            return False, type(e).__name__
     try:
         p = subprocess.run(argv, shell=False, capture_output=True, text=True, timeout=15,
                            stdin=subprocess.DEVNULL)
@@ -841,6 +897,8 @@ def notify_config_updated():
 
 
 def list_installed_apps():
+    if IS_WIN:
+        return sorted({n for n in winplat.installed_app_names() if valid_app_name(n)}, key=str.lower)
     names = set()
     roots = ["/Applications", "/System/Applications", "/System/Applications/Utilities",
              "/Applications/Utilities", str(Path.home() / "Applications")]
@@ -1351,7 +1409,7 @@ class Handler(BaseHTTPRequestHandler):
             buttons, warning = load_shortcuts()
             return self.send_bytes(200, {"config": public_config(), "buttons": buttons, "warning": warning,
                                          "sizes": list(BUTTON_SIZES), "actions": list(ALLOWED_ACTIONS),
-                                         "dry_run": DRY_RUN or not IS_MAC, "version": VERSION})
+                                         "dry_run": DRY_RUN, "version": VERSION})
         if path == "/api/admin/apps":
             return self.send_bytes(200, {"apps": list_installed_apps()})
         if path == "/api/admin/pairing":
@@ -1673,12 +1731,16 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class ReusableThreadingHTTPServer(ThreadingHTTPServer):
-    allow_reuse_address = True
+    # on Windows SO_REUSEADDR would let two programs share the port
+    allow_reuse_address = not IS_WIN
     daemon_threads = True
 
 
 def main():
     global TOKEN, SESSION_VALUE
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     TOKEN = ensure_token()
     ensure_shortcuts_file()
     SESSION_VALUE = session_value(TOKEN)

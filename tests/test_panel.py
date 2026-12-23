@@ -22,6 +22,16 @@ import server  # noqa: E402
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
+IS_WIN = os.name == "nt"
+OPEN_LINK, OPEN_APP = ("startfile", "open_app") if IS_WIN else ("open", "open")
+
+
+def file_mode(path, expected):
+    """Permission bits; Windows has none, so only the file's existence is checked there."""
+    mode = stat.S_IMODE(os.stat(path).st_mode)
+    return expected if IS_WIN else mode
+
+
 def free_port():
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -82,13 +92,13 @@ class PanelTests(unittest.TestCase):
     def test_token_file(self):
         p = os.path.join(self.home, "token")
         self.assertEqual(len(self.token), 64)
-        self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
-        self.assertEqual(stat.S_IMODE(os.stat(self.home).st_mode), 0o700)
+        self.assertEqual(file_mode(p, 0o600), 0o600)
+        self.assertEqual(file_mode(self.home, 0o700), 0o700)
 
     def test_pair_file_local_only(self):
         p = os.path.join(self.home, "pair.html")
         self.assertTrue(os.path.exists(p))
-        self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
+        self.assertEqual(file_mode(p, 0o600), 0o600)
         with open(p, encoding="utf-8") as f:
             s = f.read()
         self.assertIn("/pair?token=", s)
@@ -549,6 +559,7 @@ class InstallerTests(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+    @unittest.skipIf(IS_WIN, "POSIX command format")
     def test_installer_passes_panel_env_to_hook(self):
         tmp = tempfile.mkdtemp()
         try:
@@ -571,7 +582,7 @@ class InstallerTests(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         try:
             env = {k: v for k, v in os.environ.items() if k != "SHORTPAL_HOME"}
-            env["HOME"] = tmp
+            env["HOME"] = env["USERPROFILE"] = tmp
             probes = (("server.py", "HOME"), ("claude-hook.py", "HOME"))
             def homes():
                 out = []
@@ -593,6 +604,88 @@ class InstallerTests(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+
+
+class PlatformTests(unittest.TestCase):
+    def test_windows_commands_are_fixed_pairs(self):
+        build = server.build_windows_command
+        self.assertEqual(build({"action": "open_app", "app": "Notepad"}), ["open_app", "Notepad"])
+        self.assertEqual(build({"action": "open_url", "url": "https://claude.ai"}), ["startfile", "https://claude.ai"])
+        self.assertEqual(build({"action": "mailto", "email": "a@b.co"}), ["startfile", "mailto:a@b.co"])
+        self.assertEqual(build({"action": "volume_up"}), ["keys", "volume_up"])
+        self.assertIsNone(build({"action": "shell", "command": "id"}))
+        for a in server.ALLOWED_ACTIONS:
+            self.assertEqual(len(build({"action": a, "app": "x", "url": "https://x", "phone": "1234567", "email": "a@b.co"})), 2, a)
+
+    def test_versions_match(self):
+        with open(os.path.join(HERE, "package.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["version"], server.VERSION)
+        p = subprocess.run([sys.executable, os.path.join(HERE, "bin", "shortpal"), "--version"], capture_output=True, text=True)
+        self.assertEqual(p.stdout.strip(), server.VERSION)
+
+    def test_cli_start_status_stop(self):
+        tmp = tempfile.mkdtemp(prefix="shortpal-cli-")
+        env = dict(os.environ, SHORTPAL_HOME=os.path.join(tmp, "h"), SHORTPAL_PORT=str(free_port()),
+                   SHORTPAL_BIND="127.0.0.1", SHORTPAL_DRY_RUN="1")
+
+        def cli(*args):
+            # output goes to a file: on Windows the background server would hold a pipe open
+            with tempfile.TemporaryFile() as out:
+                rc = subprocess.call([sys.executable, os.path.join(HERE, "bin", "shortpal")] + list(args),
+                                     stdout=out, stderr=out, env=env, timeout=60)
+                out.seek(0)
+                return rc, out.read().decode("utf-8", "replace")
+        try:
+            rc, text = cli("start")
+            self.assertEqual(rc, 0, text)
+            self.assertEqual(cli("status")[0], 0)
+            self.assertIn("already running", cli("start")[1])
+            rc, text = cli("stop")
+            self.assertEqual(rc, 0, text)
+            self.assertEqual(cli("status")[0], 3)
+        finally:
+            cli("stop")
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+@unittest.skipUnless(IS_WIN, "Windows only")
+class WindowsTests(unittest.TestCase):
+    def test_stats(self):
+        s = server.collect_stats()
+        self.assertGreater(s["ram"]["total"], s["ram"]["used"])
+        self.assertGreater(s["disk"]["total"], 0)
+        self.assertGreater(s["uptime_seconds"], 0)
+        time.sleep(0.5)
+        self.assertTrue(0 <= server.winplat.cpu() <= 100)
+
+    def test_power(self):
+        p = server.winplat.parse_power
+        self.assertIsNone(p(1, 128, 255, 0xFFFFFFFF))
+        self.assertEqual(p(1, 8, 50, 0xFFFFFFFF)["state"], "charging")
+        self.assertEqual(p(0, 0, 50, 3900), {"percent": 50, "state": "discharging", "on_ac": False, "remaining": "1:05"})
+
+    def test_apps_and_processes(self):
+        self.assertTrue(server.winplat.start_apps(), "Get-StartApps returned nothing")
+        self.assertIsNotNone(server.winplat._app_target("Notepad"))
+        self.assertIsNone(server.winplat._app_target("no such app 123"))
+        self.assertIn("py", os.path.basename(server.winplat.process_image(os.getpid())).lower())
+
+    def test_hook_command_runs(self):
+        tmp = tempfile.mkdtemp(prefix="shortpal hook ")
+        try:
+            sp = os.path.join(tmp, "settings.json")
+            env = dict(os.environ, CLAUDE_SETTINGS=sp, SHORTPAL_PORT=str(free_port()), SHORTPAL_HOME=os.path.join(tmp, "my home"))
+            inst = os.path.join(HERE, "install-claude-hooks.py")
+            subprocess.run([sys.executable, inst, "--apply"], check=True, capture_output=True, env=env)
+            with open(sp, encoding="utf-8") as f:
+                command = json.load(f)["hooks"]["Stop"][0]["hooks"][0]["command"]
+            self.assertIn("--env", command)
+            self.assertEqual(subprocess.run(command, input=b"{}", timeout=30).returncode, 0)
+            subprocess.run([sys.executable, inst, "--remove", "--apply"], check=True, capture_output=True, env=env)
+            with open(sp, encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["hooks"], {})
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 class ShortcutTests(unittest.TestCase):
@@ -648,7 +741,7 @@ class ShortcutTests(unittest.TestCase):
 
     def test_01_defaults_created_securely(self):
         self.assertTrue(os.path.exists(self.shortcuts))
-        self.assertEqual(stat.S_IMODE(os.stat(self.shortcuts).st_mode), 0o600)
+        self.assertEqual(file_mode(self.shortcuts, 0o600), 0o600)
         with open(self.shortcuts, encoding="utf-8") as f:
             buttons = json.load(f)["buttons"]
         ids = [b["id"] for b in buttons]
@@ -686,7 +779,7 @@ class ShortcutTests(unittest.TestCase):
         lines = self.dry_lines()
         self.assertEqual(len(lines), before + 1)
         self.assertEqual(lines[-1]["id"], "terminal")
-        self.assertEqual(lines[-1]["argv0"], "open")
+        self.assertEqual(lines[-1]["argv0"], OPEN_APP)
         time.sleep(0.5)
         code, _, _ = req("POST", self.base + "/api/shortcuts/github/run", {}, headers=self.auth)
         self.assertEqual(code, 200)
@@ -776,7 +869,7 @@ class InitCliTests(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertIn("shortpal start", p.stdout)
             for name in ("shortcuts.json", "token", "pair.html"):
-                self.assertEqual(stat.S_IMODE(os.stat(os.path.join(home, name)).st_mode), 0o600, name)
+                self.assertEqual(file_mode(os.path.join(home, name), 0o600), 0o600, name)
             with open(os.path.join(home, "token")) as f:
                 tok = f.read()
             self.assertNotIn(tok.strip(), p.stdout)
@@ -989,7 +1082,7 @@ class StudioTests(unittest.TestCase):
             pair = f.read()
         self.assertIn("next=/studio", pair)
         self.assertIn("פתח פאנל עריכה מקומי", pair)
-        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.home, "pair.html")).st_mode), 0o600)
+        self.assertEqual(file_mode(os.path.join(self.home, "pair.html"), 0o600), 0o600)
 
     # ---- logo
     def test_04_logo_validation(self):
@@ -1006,7 +1099,7 @@ class StudioTests(unittest.TestCase):
                 self.assertEqual(resp.status, 200, ext)
             p = os.path.join(self.home, "logo." + ext)
             self.assertTrue(os.path.exists(p))
-            self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
+            self.assertEqual(file_mode(p, 0o600), 0o600)
             logos = [x for x in os.listdir(self.home) if x.startswith("logo.")]
             self.assertEqual(logos, ["logo." + ext])
             code, hdrs, body = req("GET", self.base + "/api/logo", headers=self.auth)
@@ -1033,7 +1126,7 @@ class StudioTests(unittest.TestCase):
         except urllib.error.HTTPError as e:
             code = e.code
             e.close()
-        except (ConnectionResetError, urllib.error.URLError):
+        except (ConnectionError, urllib.error.URLError):
             code = 413
         self.assertIn(code, (400, 413))
         code, _, _ = req("GET", self.base + "/api/logo")
@@ -1077,7 +1170,7 @@ class StudioTests(unittest.TestCase):
             self.assertEqual(code, 200)
             time.sleep(0.5)
         runs = self.dry()[before:]
-        self.assertEqual(runs[0]["argv0"], "open")
+        self.assertEqual(runs[0]["argv0"], OPEN_LINK)
         self.assertEqual(runs[0]["target"], "https://wa.me/972501234567?text=%D7%A9%D7%9C%D7%95%D7%9D%20%26%20hi")
         self.assertEqual(runs[1]["target"], "mailto:me@example.com?subject=Hello%20there")
         # invalid phone / email rejected by admin save
@@ -1099,7 +1192,7 @@ class StudioTests(unittest.TestCase):
                                                                   "columns": 3, "scale": "large", "screensaver_minutes": 1})
         self.assertEqual(code, 200, body)
         p = os.path.join(self.home, "config.json")
-        self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
+        self.assertEqual(file_mode(p, 0o600), 0o600)
         code, _, body = req("GET", self.base + "/api/config", headers=self.auth)
         cfg = json.loads(body)
         self.assertEqual((cfg["title"], cfg["columns"], cfg["scale"], cfg["screensaver_minutes"], cfg["accent"]),
@@ -1148,7 +1241,7 @@ class StudioTests(unittest.TestCase):
             new_token = f.read().strip()
         self.assertNotEqual(new_token, old_token)
         self.assertEqual(len(new_token), 64)
-        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.home, "token")).st_mode), 0o600)
+        self.assertEqual(file_mode(os.path.join(self.home, "token"), 0o600), 0o600)
         code, _, _ = req("GET", self.base + "/api/stats", headers={"Authorization": "Bearer " + old_token})
         self.assertEqual(code, 401)
         code, _, _ = req("GET", self.base + "/api/stats", headers={"Cookie": old_cookie})

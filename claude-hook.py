@@ -16,6 +16,11 @@ import os
 import sys
 import urllib.request
 
+# --env NAME=VALUE arguments: how the Windows installer passes settings (no /usr/bin/env there)
+for _i, _a in enumerate(sys.argv[:-1]):
+    if _a == "--env" and sys.argv[_i + 1].startswith("SHORTPAL_"):
+        os.environ.update([sys.argv[_i + 1].split("=", 1)])
+
 # a home made before the rename to ShortPal keeps working, so paired phones stay paired
 _LEGACY_HOME = Path.home() / ".desk-panel"
 HOME = str(Path(os.environ["SHORTPAL_HOME"]).expanduser() if os.environ.get("SHORTPAL_HOME") else
@@ -44,7 +49,7 @@ def post(path, payload, timeout):
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "event"
     try:
-        raw = sys.stdin.read()
+        raw = sys.stdin.buffer.read().decode("utf-8")  # the Windows default is not UTF-8
         hook = json.loads(raw) if raw.strip() else {}
     except Exception:
         return 0
