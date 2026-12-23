@@ -124,7 +124,9 @@ def cmd_start():
     DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
     kwargs = {"start_new_session": True} if os.name == "posix" else {}
     # the server keeps its own copy of the log descriptor; this process can close it right away
-    with open(LOG_FILE, "a") as log:
+    if LOG_FILE.exists() and LOG_FILE.stat().st_size > 1024 * 1024:
+        os.replace(LOG_FILE, str(LOG_FILE) + ".1")  # keep one previous log
+    with os.fdopen(os.open(LOG_FILE, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a") as log:
         subprocess.Popen([sys.executable, str(ROOT / "server.py")], stdout=log, stderr=log, stdin=subprocess.DEVNULL,
                          cwd=str(ROOT), **kwargs)
     for _ in range(40):
@@ -307,6 +309,11 @@ def cmd_shortcuts(args):
             print("More help:   shortpal shortcuts --help")
         return 1 if (sub == "check" and warning) else 0
 
+    def usual_group(data, action, default):
+        """Join the group that buttons of this kind already use, whatever its language."""
+        return next((b["group"] for b in data["buttons"] if isinstance(b, dict)
+                     and b.get("action") == action and b.get("group")), default)
+
     if sub in ("add-app", "add-link"):
         opts, rest = _opts(args[1:])
         if len(rest) != 2:
@@ -323,11 +330,11 @@ def cmd_shortcuts(args):
             return 1
         if sub == "add-app":
             b = {"id": bid, "label": opts.get("label", target), "icon": opts.get("icon", "🚀"),
-                 "color": opts.get("color", "#388bfd"), "group": opts.get("group", "אפליקציות"),
+                 "color": opts.get("color", "#388bfd"), "group": opts.get("group") or usual_group(data, "open_app", "Apps"),
                  "action": "open_app", "app": target}
         else:
             b = {"id": bid, "label": opts.get("label", bid), "icon": opts.get("icon", "🔗"),
-                 "color": opts.get("color", "#8957e5"), "group": opts.get("group", "קישורים"),
+                 "color": opts.get("color", "#8957e5"), "group": opts.get("group") or usual_group(data, "open_url", "Links"),
                  "action": "open_url", "url": target}
         if srv.validate_button(b) is None:
             print("Invalid button: check the id (a-z, 0-9, '-', '_'), the app name, and that links start with http:// or https:// (nothing changed).")

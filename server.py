@@ -15,6 +15,7 @@ import platform
 from pathlib import Path
 import re
 import secrets
+import select
 import signal
 import socket
 import subprocess
@@ -102,6 +103,8 @@ def add_event(kind, text, session=None):
     CLAUDE["last_event"] = kind
     if session:
         CLAUDE["sessions"][session] = ev["ts"]
+        for old in [s for s, t in CLAUDE["sessions"].items() if ev["ts"] - t > 3600]:
+            del CLAUDE["sessions"][old]
 
 
 def clip(s, n):
@@ -408,17 +411,39 @@ def collect_stats():
 
 
 class StatsCache:
+    """Collects in a background thread: macOS `top` needs over a second, which must not delay approvals."""
+    FRESH = 2.5
+    USABLE = 10
+
     def __init__(self):
-        self.lock = threading.Lock()
+        self.cond = threading.Condition()
         self.data = None
         self.at = 0
+        self.busy = False
 
-    def get(self):
-        with self.lock:
-            if self.data is None or time.time() - self.at > 2.5:
-                self.data = collect_stats()
-                self.at = time.time()
-            return self.data
+    def _age(self):
+        return time.time() - self.at
+
+    def _refresh(self):
+        data = None
+        try:
+            data = collect_stats()
+        finally:
+            with self.cond:
+                if data is not None:
+                    self.data, self.at = data, time.time()
+                self.busy = False
+                self.cond.notify_all()
+
+    def get(self, wait=True):
+        """Latest stats. With wait=False returns None instead of blocking when nothing recent exists."""
+        with self.cond:
+            if self._age() > self.FRESH and not self.busy:
+                self.busy = True
+                threading.Thread(target=self._refresh, daemon=True).start()
+            if wait and self._age() > self.USABLE:
+                self.cond.wait_for(lambda: not self.busy, timeout=15)
+            return self.data if self._age() <= self.USABLE else None
 
 
 STATS = StatsCache()
@@ -1197,7 +1222,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.is_authed():
                 return self.json_error(401, "unauthorized")
             if path == "/api/stats":
-                return self.send_bytes(200, STATS.get())
+                return self.send_bytes(200, STATS.get() or {})
             if path == "/api/status":
                 with LOCK:
                     expire_locked()
@@ -1447,7 +1472,8 @@ class Handler(BaseHTTPRequestHandler):
             if now - LAST_RUN.get(sid, 0) < 0.4:
                 return self.json_error(429, "too fast")
             LAST_RUN[sid] = now
-            ok, msg = run_shortcut(b)
+        # outside the lock: one slow app must not block the other buttons
+        ok, msg = run_shortcut(b)
         return self.send_bytes(200 if ok else 500, {"ok": ok, "id": sid, "label": b["label"], "result": msg})
 
     def serve_static(self, name, ctype, csp=False, embeddable=False, frames=False):
@@ -1496,7 +1522,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         last_seq = -1
-        last_stats = 0.0
+        last_stats = None
         last_beat = time.time()
         last_countdown = 0.0
         last_rev = -1
@@ -1521,9 +1547,10 @@ class Handler(BaseHTTPRequestHandler):
                 if rev != last_rev:
                     last_rev = rev
                     self._sse("config_updated", {"rev": rev, "config": public_config()})
-                if time.time() - last_stats >= 3:
-                    last_stats = time.time()
-                    self._sse("stats", STATS.get())
+                stats = STATS.get(wait=False)
+                if stats and stats["collected_at"] != last_stats:
+                    last_stats = stats["collected_at"]
+                    self._sse("stats", stats)
                 if time.time() - last_beat >= 15:
                     last_beat = time.time()
                     self.wfile.write(b": ping\n\n")
@@ -1533,6 +1560,14 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError, ValueError):
             pass
         self.close_connection = True
+
+    def client_gone(self):
+        """True once the peer closed its side; the hook sends nothing after its request."""
+        try:
+            readable, _, _ = select.select([self.connection], [], [], 0)
+            return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+        except (OSError, ValueError):
+            return True
 
     def handle_hook_approval(self):
         body = self.read_json()
@@ -1569,6 +1604,11 @@ class Handler(BaseHTTPRequestHandler):
                 remaining = a["expires_at"] - time.time()
                 if remaining <= 0:
                     break
+                if self.client_gone():
+                    # answered or interrupted on the computer: take the card off the phone
+                    a["decision"] = "cancelled"
+                    add_event("cancelled", "No longer waiting: " + tool_name, a["session"])
+                    break
                 LOCK.wait(timeout=min(remaining, 1.0))
             if a["decision"] is None:
                 a["decision"] = "timeout" if not STOP.is_set() else "unavailable"
@@ -1577,6 +1617,9 @@ class Handler(BaseHTTPRequestHandler):
             a["finished_at"] = time.time()
             decision = a["decision"]
             bump()
+        if decision == "cancelled":
+            self.close_connection = True
+            return
         return self.send_bytes(200, {"id": aid, "decision": decision})
 
     def handle_hook_event(self):

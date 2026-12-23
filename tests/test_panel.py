@@ -250,6 +250,26 @@ class PanelTests(unittest.TestCase):
         t.join(20)
         self.assertEqual(res[0], (0, ""))
 
+    def test_closed_hook_removes_approval(self):
+        env = dict(os.environ, SHORTPAL_HOME=self.home, SHORTPAL_PORT=str(self.port), SHORTPAL_APPROVAL_TIMEOUT="120")
+        p = subprocess.Popen([sys.executable, os.path.join(self.panel_dir, "claude-hook.py"), "approval"],
+                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, env=env)
+        p.stdin.write(json.dumps({"tool_name": "Bash", "tool_input": {"command": "echo closed-test"}}).encode())
+        p.stdin.close()
+        a = self._wait_pending("echo closed-test")
+        p.kill()
+        p.wait(10)
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            _, _, body = req("GET", self.base + "/api/approvals", headers=self.auth)
+            if a["id"] not in [x["id"] for x in json.loads(body)["pending"]]:
+                break
+            time.sleep(0.2)
+        else:
+            self.fail("approval stayed after its hook was closed")
+        code, _, _ = req("POST", self.base + "/api/approvals/%s/decision" % a["id"], {"decision": "allow"}, headers=self.auth)
+        self.assertEqual(code, 409)
+
     def test_long_command_up_to_8000_allowed(self):
         cmd = "echo " + ("a" * 1200)
         res = []
@@ -471,6 +491,24 @@ class ApprovalPreviewTests(unittest.TestCase):
         self.assertEqual(summary, "echo [U+202E]gnp.exe[U+200B][U+001B][0m")
         for ok in ("שלום\tworld\nline", "a\r\nb", "👩\u200d💻"):
             self.assertEqual(server.reveal_hidden(ok), ok)
+
+
+class StatsCacheTests(unittest.TestCase):
+    def test_slow_collection_does_not_block_the_stream(self):
+        original = server.collect_stats
+        server.collect_stats = lambda: time.sleep(0.5) or {"collected_at": 1}
+        try:
+            cache = server.StatsCache()
+            t0 = time.time()
+            self.assertIsNone(cache.get(wait=False))
+            self.assertLess(time.time() - t0, 0.3)
+            self.assertEqual(cache.get(), {"collected_at": 1})
+            cache.at = time.time() - 5  # a little old: returned at once while a refresh runs
+            t0 = time.time()
+            self.assertEqual(cache.get(), {"collected_at": 1})
+            self.assertLess(time.time() - t0, 0.3)
+        finally:
+            server.collect_stats = original
 
 
 class InstallerTests(unittest.TestCase):

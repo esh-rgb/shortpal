@@ -283,9 +283,9 @@ body.saver #dim{opacity:.45}
   $('mini').title = tr('showStats');
   var state = null, skew = 0, busy = {};
   var STATE_LBL = IS_HE ? {active:'פעיל', waiting:'ממתין לאישור', idle:'לא פעיל'} : {active:'Active', waiting:'Waiting for approval', idle:'Idle'};
-  var KIND_LBL = IS_HE ? {approval_request:'בקשת אישור', decision_allow:'אושר', decision_deny:'נדחה', decision_terminal:'הועבר לטרמינל', timeout:'פג זמן',
+  var KIND_LBL = IS_HE ? {approval_request:'בקשת אישור', decision_allow:'אושר', decision_deny:'נדחה', decision_terminal:'הועבר לטרמינל', timeout:'פג זמן', cancelled:'בוטל',
     Notification:'התראה', Stop:'סיום', PostToolUse:'כלי', PreToolUse:'כלי', UserPromptSubmit:'בקשה',
-    SessionStart:'סשן', SessionEnd:'סשן', PermissionRequest:'אישור'} : {approval_request:'Approval', decision_allow:'Allowed', decision_deny:'Denied', decision_terminal:'Terminal', timeout:'Timed out',
+    SessionStart:'סשן', SessionEnd:'סשן', PermissionRequest:'אישור'} : {approval_request:'Approval', decision_allow:'Allowed', decision_deny:'Denied', decision_terminal:'Terminal', timeout:'Timed out', cancelled:'Cancelled',
     Notification:'Notice', Stop:'Done', PostToolUse:'Tool', PreToolUse:'Tool', UserPromptSubmit:'Prompt',
     SessionStart:'Session', SessionEnd:'Session', PermissionRequest:'Approval'};
   var BATT_LBL = IS_HE ? {charging:'בטעינה', discharging:'על סוללה', charged:'טעונה', 'finishing charge':'מסיימת טעינה',
