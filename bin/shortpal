@@ -119,11 +119,17 @@ def check_python():
         sys.exit(1)
 
 
+def warn_if_claude_not_connected():
+    if cmd_hooks(["--check"]):
+        print("Claude Code is not connected to ShortPal. Connect it: shortpal hooks --apply")
+
+
 def cmd_start():
     check_python()
     pid = running_pid()
     if pid and healthy():
         print("ShortPal is already running (pid %d) on %s:%d" % (pid, lan_ip(), PORT))
+        warn_if_claude_not_connected()
         return 0
     for _ in range(32):  # wait up to 8s: the port can stay busy briefly after a restart
         if not port_busy():
@@ -150,6 +156,7 @@ def cmd_start():
         return 1
     print("ShortPal %s is running on %s:%d" % (VERSION, lan_ip(), PORT))
     print("Pair your phone: open %s on this computer and scan the QR code." % PAIR_FILE)
+    warn_if_claude_not_connected()
     return 0
 
 

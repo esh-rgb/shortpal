@@ -4,6 +4,7 @@
   python3 install-claude-hooks.py            # dry run: show what would change (default)
   python3 install-claude-hooks.py --apply    # back up settings.json, then merge the hooks
   python3 install-claude-hooks.py --remove --apply   # back up, then remove only our hooks
+  python3 install-claude-hooks.py --check    # exit 0 only if every ShortPal hook points to this folder
 
 Merge rules: existing hooks are kept as-is; our entries are appended. Nothing else in
 settings.json is touched. The file is written atomically and keeps its permissions.
@@ -85,6 +86,8 @@ def main():
     if not isinstance(hooks, dict):
         print("settings.json 'hooks' is not an object; aborting")
         return 1
+    if "--check" in sys.argv:
+        return 0 if all(isinstance(hooks.get(ev), list) and any(ours(e) for e in hooks[ev]) for ev in PLAN) else 1
 
     changes = []
     for event in list(hooks.keys()):
