@@ -8,6 +8,8 @@
   shortpal restart          stop + start
   shortpal status           show whether the server is running and on which address
   shortpal studio           open the QR + local Studio editor page on this computer
+  shortpal studio show      print Studio config and buttons as JSON (no access key)
+  shortpal studio apply     apply Studio config and buttons from JSON on stdin
   shortpal pair             show where the local pairing page (QR code) is
   shortpal doctor           check Python, port, token permissions and LAN address
   shortpal shortcuts        list / add app and link buttons for the phone button board
@@ -31,7 +33,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 ROOT = Path(__file__).resolve().parent.parent
 # a home made before the rename to ShortPal keeps working, so paired phones stay paired
 _LEGACY_HOME = Path.home() / ".desk-panel"
@@ -42,12 +44,20 @@ PID_FILE = DATA / "server.pid"
 LOG_FILE = DATA / "server.log"
 PAIR_FILE = DATA / "pair.html"
 TOKEN_FILE = DATA / "token"
+IS_WIN = os.name == "nt"
+if IS_WIN:
+    sys.path.insert(0, str(ROOT))
+    import winplat
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def running_pid():
     try:
         pid = int(PID_FILE.read_text().strip())
+        if IS_WIN:
+            image = os.path.basename(winplat.process_image(pid) or "").lower()
+            # no command line to check here, so a reused pid is told apart by the port answering
+            return pid if image.startswith("py") and healthy() else None
         os.kill(pid, 0)
     except Exception:
         return None
@@ -73,7 +83,8 @@ def port_busy():
     s = socket.socket()
     # The server sets allow_reuse_address, so TIME_WAIT sockets left by closed
     # connections do not stop it from binding. Probe the same way.
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if not IS_WIN:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         s.bind(("0.0.0.0", PORT))
         return False
@@ -108,11 +119,17 @@ def check_python():
         sys.exit(1)
 
 
+def warn_if_claude_not_connected():
+    if cmd_hooks(["--check"]):
+        print("Claude Code is not connected to ShortPal. Connect it: shortpal hooks --apply")
+
+
 def cmd_start():
     check_python()
     pid = running_pid()
     if pid and healthy():
         print("ShortPal is already running (pid %d) on %s:%d" % (pid, lan_ip(), PORT))
+        warn_if_claude_not_connected()
         return 0
     for _ in range(32):  # wait up to 8s: the port can stay busy briefly after a restart
         if not port_busy():
@@ -122,9 +139,12 @@ def cmd_start():
         print("Port %d is already in use by another program. Set SHORTPAL_PORT to a free port." % PORT)
         return 1
     DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
-    kwargs = {"start_new_session": True} if os.name == "posix" else {}
+    kwargs = ({"creationflags": winplat.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if IS_WIN else
+              {"start_new_session": True})
     # the server keeps its own copy of the log descriptor; this process can close it right away
-    with open(LOG_FILE, "a") as log:
+    if LOG_FILE.exists() and LOG_FILE.stat().st_size > 1024 * 1024:
+        os.replace(LOG_FILE, str(LOG_FILE) + ".1")  # keep one previous log
+    with os.fdopen(os.open(LOG_FILE, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a") as log:
         subprocess.Popen([sys.executable, str(ROOT / "server.py")], stdout=log, stderr=log, stdin=subprocess.DEVNULL,
                          cwd=str(ROOT), **kwargs)
     for _ in range(40):
@@ -136,12 +156,15 @@ def cmd_start():
         return 1
     print("ShortPal %s is running on %s:%d" % (VERSION, lan_ip(), PORT))
     print("Pair your phone: open %s on this computer and scan the QR code." % PAIR_FILE)
+    warn_if_claude_not_connected()
     return 0
 
 
 def cmd_run():
     check_python()
     os.chdir(ROOT)
+    if IS_WIN:
+        return subprocess.call([sys.executable, str(ROOT / "server.py")])
     os.execv(sys.executable, [sys.executable, str(ROOT / "server.py")])
 
 
@@ -170,14 +193,21 @@ def cmd_status():
     return 3
 
 
+def open_local(path):
+    if IS_WIN:
+        os.startfile(str(path))
+    elif sys.platform == "darwin":
+        subprocess.run(["open", str(path)])
+
+
 def cmd_pair():
     if not PAIR_FILE.exists():
         print("No pairing page yet. Run: shortpal start")
         return 1
     print("Pairing page (contains your access key, keep it private): %s" % PAIR_FILE)
     print("Open it on this computer and scan the QR code with your phone camera (same Wi-Fi).")
-    if "--open" in sys.argv and sys.platform == "darwin":
-        subprocess.run(["open", str(PAIR_FILE)])
+    if "--open" in sys.argv:
+        open_local(PAIR_FILE)
     return 0
 
 
@@ -189,7 +219,9 @@ def cmd_doctor():
         ok = False
     print("install dir: %s" % ROOT)
     print("data dir: %s" % DATA)
-    if TOKEN_FILE.exists():
+    if TOKEN_FILE.exists() and IS_WIN:
+        print("token: present (protected by your Windows user folder)")
+    elif TOKEN_FILE.exists():
         mode = TOKEN_FILE.stat().st_mode & 0o777
         print("token: present, permissions %o%s" % (mode, "" if mode == 0o600 else "  (should be 600)"))
         ok = ok and mode == 0o600
@@ -203,7 +235,7 @@ def cmd_doctor():
     else:
         print("port %d: %s" % (PORT, "in use by ShortPal" if pid else "free"))
     print("LAN address: %s:%d" % (lan_ip(), PORT))
-    for f in ("server.py", "claude-hook.py", "install-claude-hooks.py", "public/index.html", "vendor/qrcode.js"):
+    for f in ("server.py", "claude-hook.py", "install-claude-hooks.py", "public/index.html", "vendor/qrcode.js") + (("winplat.py",) if IS_WIN else ()):
         if not (ROOT / f).exists():
             print("missing file: %s" % f)
             ok = False
@@ -307,6 +339,11 @@ def cmd_shortcuts(args):
             print("More help:   shortpal shortcuts --help")
         return 1 if (sub == "check" and warning) else 0
 
+    def usual_group(data, action, default):
+        """Join the group that buttons of this kind already use, whatever its language."""
+        return next((b["group"] for b in data["buttons"] if isinstance(b, dict)
+                     and b.get("action") == action and b.get("group")), default)
+
     if sub in ("add-app", "add-link"):
         opts, rest = _opts(args[1:])
         if len(rest) != 2:
@@ -323,11 +360,11 @@ def cmd_shortcuts(args):
             return 1
         if sub == "add-app":
             b = {"id": bid, "label": opts.get("label", target), "icon": opts.get("icon", "🚀"),
-                 "color": opts.get("color", "#388bfd"), "group": opts.get("group", "אפליקציות"),
+                 "color": opts.get("color", "#388bfd"), "group": opts.get("group") or usual_group(data, "open_app", "Apps"),
                  "action": "open_app", "app": target}
         else:
             b = {"id": bid, "label": opts.get("label", bid), "icon": opts.get("icon", "🔗"),
-                 "color": opts.get("color", "#8957e5"), "group": opts.get("group", "קישורים"),
+                 "color": opts.get("color", "#8957e5"), "group": opts.get("group") or usual_group(data, "open_url", "Links"),
                  "action": "open_url", "url": target}
         if srv.validate_button(b) is None:
             print("Invalid button: check the id (a-z, 0-9, '-', '_'), the app name, and that links start with http:// or https:// (nothing changed).")
@@ -449,7 +486,8 @@ def cmd_init(args):
     else:
         interactive = sys.stdin.isatty()
         print("ShortPal - הגדרת לוח הכפתורים (רק על המחשב הזה)\n")
-        for i, b in enumerate(INIT_PRESETS, 1):
+        presets = [srv.localize_app(b) for b in INIT_PRESETS]
+        for i, b in enumerate(presets, 1):
             target = b.get("app") or b.get("url")
             print("  %2d. %s %-14s %-12s %s" % (i, b["icon"], b["label"], b["group"], target))
         print("\nהקלד מספרי כפתורים מופרדים ברווח, או Enter לכל כפתורי ברירת המחדל.")
@@ -467,9 +505,9 @@ def cmd_init(args):
             nums = [n for n in re.split(r"[\s,]+", line) if n]
             seen = set()
             for n in nums:
-                if n.isdigit() and 1 <= int(n) <= len(INIT_PRESETS) and int(n) not in seen:
+                if n.isdigit() and 1 <= int(n) <= len(presets) and int(n) not in seen:
                     seen.add(int(n))
-                    chosen.append(dict(INIT_PRESETS[int(n) - 1]))
+                    chosen.append(presets[int(n) - 1])
                 else:
                     print("  (מדלג על '%s')" % n)
         used = {b["id"] for b in chosen}
@@ -524,8 +562,128 @@ def cmd_init(args):
 
 
 
+def _admin_request(method, path, body=None):
+    """Call a loopback Studio API. Never print the access key."""
+    token = TOKEN_FILE.read_text(encoding="utf-8").strip()
+    data = None if body is None else json.dumps(body).encode("utf-8")
+    headers = {
+        "Authorization": "Bearer " + token,
+        "Origin": "http://127.0.0.1:%d" % PORT,
+        "Host": "127.0.0.1:%d" % PORT,
+    }
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (PORT, path), data=data, method=method, headers=headers)
+    try:
+        with OPENER.open(req, timeout=10) as resp:
+            raw = resp.read()
+            return resp.status, json.loads(raw.decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            payload = json.loads(raw.decode("utf-8") or "{}")
+        except Exception:
+            payload = {"error": "studio request failed"}
+        return e.code, payload
+
+
+def _clean_buttons(srv, items):
+    if not isinstance(items, list) or len(items) > 60:
+        return None, "buttons must be a list of up to 60 items"
+    out, seen = [], set()
+    for i, b in enumerate(items):
+        v = srv.validate_button(b)
+        if v is None:
+            return None, "button %d is invalid" % (i + 1)
+        if v["id"] in seen:
+            return None, "duplicate id: %s" % v["id"]
+        seen.add(v["id"])
+        clean = {k: v[k] for k in ("id", "label", "icon", "color", "group", "size", "action")}
+        for k in ("app", "url", "phone", "message", "email", "subject"):
+            if k in v:
+                clean[k] = v[k]
+        out.append(clean)
+    return out, None
+
+
+def cmd_studio_show():
+    """Print the current Studio state without secrets."""
+    srv = _server_module()
+    srv.ensure_shortcuts_file()
+    buttons, warning = srv.load_shortcuts()
+    cfg = srv.load_config()
+    out = {
+        "config": {k: cfg[k] for k in ("title", "subtitle", "accent", "columns", "scale", "screensaver_minutes")},
+        "buttons": buttons,
+        "sizes": list(srv.BUTTON_SIZES),
+        "actions": list(srv.ALLOWED_ACTIONS),
+        "home": str(DATA),
+    }
+    if warning:
+        out["warning"] = warning
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_studio_apply():
+    """Apply Studio config and buttons from JSON on stdin."""
+    srv = _server_module()
+    try:
+        payload = json.load(sys.stdin)
+    except Exception:
+        print("studio apply needs a JSON object on stdin.")
+        return 2
+    if not isinstance(payload, dict) or not any(k in payload for k in ("config", "buttons")):
+        print("studio apply needs {\"config\": {...}} and/or {\"buttons\": [...]}.")
+        return 2
+    srv.ensure_shortcuts_file()
+    cfg = None
+    buttons = None
+    if "config" in payload:
+        cfg, err = srv.validate_config(payload.get("config"), srv.load_config())
+        if err:
+            print(err)
+            return 1
+    if "buttons" in payload:
+        buttons, err = _clean_buttons(srv, payload.get("buttons"))
+        if err:
+            print(err)
+            return 1
+    if running_pid() and healthy() and TOKEN_FILE.exists():
+        if cfg is not None:
+            code, body = _admin_request("PUT", "/api/admin/config", cfg)
+            if code != 200:
+                print(body.get("error") or "could not save config")
+                return 1
+        if buttons is not None:
+            code, body = _admin_request("PUT", "/api/admin/shortcuts", {"buttons": buttons})
+            if code != 200:
+                print(body.get("error") or "could not save buttons")
+                return 1
+    else:
+        if cfg is not None:
+            srv.save_config(cfg)
+        if buttons is not None:
+            srv.save_shortcuts(buttons)
+    print(json.dumps({
+        "ok": True,
+        "config": {k: srv.load_config()[k] for k in ("title", "subtitle", "accent", "columns", "scale", "screensaver_minutes")},
+        "buttons": srv.load_shortcuts()[0],
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
 def cmd_studio(args):
     """Open the local pairing page (QR + Studio button) on this computer."""
+    if args and args[0] in ("-h", "--help", "help"):
+        print("shortpal studio                 open the QR + Studio page")
+        print("shortpal studio show            print config and buttons as JSON")
+        print("shortpal studio apply           apply JSON from stdin")
+        return 0
+    if args and args[0] == "show":
+        return cmd_studio_show()
+    if args and args[0] == "apply":
+        return cmd_studio_apply()
     if not (running_pid() and healthy()):
         rc = cmd_start()
         if rc != 0:
@@ -541,8 +699,8 @@ def cmd_studio(args):
         srv.write_pair_file(PORT)
     print("Studio + QR page (contains your access key, keep it private): %s" % PAIR_FILE)
     print("Studio address (this computer only): http://127.0.0.1:%d/studio" % PORT)
-    if "--no-open" not in args and sys.platform == "darwin":
-        subprocess.run(["open", str(PAIR_FILE)])
+    if "--no-open" not in args:
+        open_local(PAIR_FILE)
     return 0
 
 
@@ -557,6 +715,9 @@ PEPPER = r"""
 
 
 def main():
+    if IS_WIN:  # legacy code pages cannot print the Hebrew text and emoji
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     args = sys.argv[1:]
     cmd = args[0] if args else "help"
     if cmd in ("-h", "--help", "help"):

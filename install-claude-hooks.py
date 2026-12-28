@@ -4,6 +4,7 @@
   python3 install-claude-hooks.py            # dry run: show what would change (default)
   python3 install-claude-hooks.py --apply    # back up settings.json, then merge the hooks
   python3 install-claude-hooks.py --remove --apply   # back up, then remove only our hooks
+  python3 install-claude-hooks.py --check    # exit 0 only if every ShortPal hook points to this folder
 
 Merge rules: existing hooks are kept as-is; our entries are appended. Nothing else in
 settings.json is touched. The file is written atomically and keeps its permissions.
@@ -39,7 +40,7 @@ PLAN = {
 def ours(entry):
     for h in (entry or {}).get("hooks", []) or []:
         cmd = str(h.get("command", ""))
-        if MARK in cmd and HERE in cmd:
+        if MARK in cmd and (HERE in cmd or HERE.replace("\\", "/") in cmd):
             return True
     return False
 
@@ -47,10 +48,20 @@ def ours(entry):
 PANEL_ENV = ("SHORTPAL_PORT", "SHORTPAL_HOME", "SHORTPAL_APPROVAL_TIMEOUT")
 
 
+def windows_command(mode):
+    # Quoted forward-slash paths work in both Git Bash and cmd. sys.executable avoids the Store "python3" stub.
+    parts = ['"%s"' % p.replace("\\", "/") for p in (sys.executable, HOOK)] + [mode]
+    for k in PANEL_ENV:
+        if os.environ.get(k):
+            parts += ["--env", '"%s=%s"' % (k, os.environ[k].replace("\\", "/"))]
+    return " ".join(parts)
+
+
 def make_entry(mode, timeout):
     # Claude Code starts the hook with its own environment, so copy the panel's settings into the command.
     env = "".join("%s=%s " % (k, shlex.quote(os.environ[k])) for k in PANEL_ENV if os.environ.get(k))
-    h = {"type": "command", "command": '/usr/bin/env %spython3 "%s" %s' % (env, HOOK, mode)}
+    h = {"type": "command", "command": windows_command(mode) if os.name == "nt" else
+         '/usr/bin/env %spython3 "%s" %s' % (env, HOOK, mode)}
     if timeout:
         wait = os.environ.get("SHORTPAL_APPROVAL_TIMEOUT", "")
         h["timeout"] = max(timeout, int(wait) + 30) if wait.isdigit() else timeout
@@ -75,6 +86,8 @@ def main():
     if not isinstance(hooks, dict):
         print("settings.json 'hooks' is not an object; aborting")
         return 1
+    if "--check" in sys.argv:
+        return 0 if all(isinstance(hooks.get(ev), list) and any(ours(e) for e in hooks[ev]) for ev in PLAN) else 1
 
     changes = []
     for event in list(hooks.keys()):

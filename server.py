@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ShortPal - secure local server for the iPhone Safari/PWA panel.
+"""ShortPal - secure local server for the phone panel.
 
 Python 3 stdlib only. Every /api/* and /events request needs the bearer token
 or the paired session cookie, including requests from 127.0.0.1.
@@ -7,6 +7,9 @@ Fixed endpoints only: read-only Mac stats, Claude Code status/approvals,
 Allow/Deny/Terminal decisions for pending approval ids, allowlisted button
 actions (shell=False), and loopback-only Studio administration (/api/admin/*).
 """
+import base64
+import ctypes
+import ctypes.util
 import hashlib
 import hmac
 import json
@@ -15,10 +18,13 @@ import platform
 from pathlib import Path
 import re
 import secrets
+import select
+import shutil
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections import deque
@@ -26,7 +32,7 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(HERE, "public")
 # a home made before the rename to ShortPal keeps working, so paired phones stay paired
@@ -41,6 +47,10 @@ COOKIE_NAME = "dp_session"
 MAX_BODY = 256 * 1024
 ACTIVE_WINDOW = 180  # seconds since last Claude event to count as "active"
 IS_MAC = platform.system() == "Darwin"
+IS_WIN = os.name == "nt"
+if IS_WIN:
+    sys.path.insert(0, HERE)
+    import winplat
 
 
 # ---------------------------------------------------------------- token / auth
@@ -64,6 +74,11 @@ def ensure_token():
 
 TOKEN = None  # set in main
 SESSION_VALUE = None
+PAIR_CODE = None
+PAIR_CODE_UNTIL = 0
+PAIR_CODE_TTL = 15 * 60
+PAIR_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+PAIR_CODE_FAILS = {}
 
 
 def session_value(tok):
@@ -76,6 +91,45 @@ def token_ok(candidate):
     if not candidate:
         return False
     return hmac.compare_digest(candidate.encode("utf-8"), TOKEN.encode("utf-8"))
+
+
+def new_pair_code():
+    return "".join(secrets.choice(PAIR_CODE_ALPHABET) for _ in range(8))
+
+
+def ensure_pair_code(rewrite=False):
+    """Short code for pairing a Home Screen app, which does not share Safari cookies."""
+    global PAIR_CODE, PAIR_CODE_UNTIL
+    now = time.time()
+    rotated = False
+    if not PAIR_CODE or now > PAIR_CODE_UNTIL:
+        PAIR_CODE = new_pair_code()
+        PAIR_CODE_UNTIL = now + PAIR_CODE_TTL
+        rotated = True
+    if rewrite and rotated and TOKEN:
+        try:
+            write_pair_file(PORT)
+        except Exception:
+            pass
+    return PAIR_CODE
+
+
+def pair_code_ok(candidate):
+    if not candidate or not PAIR_CODE or time.time() > PAIR_CODE_UNTIL:
+        return False
+    got = re.sub(r"[^A-Za-z0-9]", "", str(candidate)).upper()
+    return hmac.compare_digest(got, PAIR_CODE)
+
+
+def pair_code_allowed(ip):
+    now = time.time()
+    hits = [t for t in PAIR_CODE_FAILS.get(ip, []) if now - t < 600]
+    PAIR_CODE_FAILS[ip] = hits
+    return len(hits) < 8
+
+
+def note_pair_code_fail(ip):
+    PAIR_CODE_FAILS.setdefault(ip, []).append(time.time())
 
 
 # ---------------------------------------------------------------- state
@@ -102,6 +156,8 @@ def add_event(kind, text, session=None):
     CLAUDE["last_event"] = kind
     if session:
         CLAUDE["sessions"][session] = ev["ts"]
+        for old in [s for s, t in CLAUDE["sessions"].items() if ev["ts"] - t > 3600]:
+            del CLAUDE["sessions"][old]
 
 
 def clip(s, n):
@@ -110,6 +166,16 @@ def clip(s, n):
 
 
 MAX_APPROVAL_TEXT = 8000
+# Control, bidi and zero-width characters can make a command look different from what runs.
+HIDDEN_RE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u00ad\u061c\u180e\u200b\u200e\u200f"
+                       "\u2028-\u202e\u2060-\u206f\ufeff\U000e0000-\U000e007f]|\r(?!\n)")
+# Fields the preview already shows; anything else in the call is listed under the detail.
+SHOWN_FIELDS = {"Bash": ("command", "description"), "Write": ("file_path", "content"),
+                "Edit": ("file_path", "old_string", "new_string")}
+
+
+def reveal_hidden(s):
+    return HIDDEN_RE.sub(lambda m: "[U+%04X]" % ord(m.group()), s)
 
 
 def summarize_tool(tool_name, tool_input):
@@ -149,6 +215,11 @@ def summarize_tool(tool_name, tool_input):
         detail = str(ti.get("description"))
     summary_str = "" if summary is None else str(summary)
     detail_str = "" if detail is None else str(detail)
+    if tool_name in SHOWN_FIELDS:
+        extra = ["%s: %s" % (k, json.dumps(v, ensure_ascii=False)) for k, v in ti.items()
+                 if k not in SHOWN_FIELDS[tool_name]]
+        detail_str = "\n".join(extra + ([detail_str] if detail_str else []))
+    summary_str, detail_str = reveal_hidden(summary_str), reveal_hidden(detail_str)
     truncated = len(summary_str) > MAX_APPROVAL_TEXT or len(detail_str) > MAX_APPROVAL_TEXT
     return clip(summary_str, MAX_APPROVAL_TEXT), clip(detail_str, MAX_APPROVAL_TEXT), truncated
 
@@ -365,6 +436,14 @@ def collect_stats():
             out["uptime_seconds"] = int(time.time() - int(m.group(1)))
         cores = run(["sysctl", "-n", "hw.ncpu"]).strip()
         out["cores"] = int(cores) if cores.isdigit() else None
+    elif IS_WIN:
+        out["cpu"] = winplat.cpu()
+        out["ram"] = winplat.ram()
+        out["battery"] = winplat.battery()
+        d = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
+        out["disk"] = {"total": d.total, "free": d.free, "used": d.used}
+        out["uptime_seconds"] = winplat.uptime_seconds()
+        out["cores"] = os.cpu_count()
     else:
         out["cpu"] = linux_cpu()
         try:
@@ -393,17 +472,39 @@ def collect_stats():
 
 
 class StatsCache:
+    """Collects in a background thread: macOS `top` needs over a second, which must not delay approvals."""
+    FRESH = 2.5
+    USABLE = 10
+
     def __init__(self):
-        self.lock = threading.Lock()
+        self.cond = threading.Condition()
         self.data = None
         self.at = 0
+        self.busy = False
 
-    def get(self):
-        with self.lock:
-            if self.data is None or time.time() - self.at > 2.5:
-                self.data = collect_stats()
-                self.at = time.time()
-            return self.data
+    def _age(self):
+        return time.time() - self.at
+
+    def _refresh(self):
+        data = None
+        try:
+            data = collect_stats()
+        finally:
+            with self.cond:
+                if data is not None:
+                    self.data, self.at = data, time.time()
+                self.busy = False
+                self.cond.notify_all()
+
+    def get(self, wait=True):
+        """Latest stats. With wait=False returns None instead of blocking when nothing recent exists."""
+        with self.cond:
+            if self._age() > self.FRESH and not self.busy:
+                self.busy = True
+                threading.Thread(target=self._refresh, daemon=True).start()
+            if wait and self._age() > self.USABLE:
+                self.cond.wait_for(lambda: not self.busy, timeout=15)
+            return self.data if self._age() <= self.USABLE else None
 
 
 STATS = StatsCache()
@@ -416,12 +517,22 @@ STATS = StatsCache()
 SHORTCUTS_PATH = os.path.join(HOME, "shortcuts.json")
 DRY_RUN = os.environ.get("SHORTPAL_DRY_RUN") == "1"
 SHORTCUT_ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
+ZOOM_ACTIONS = (
+    "zoom_mute", "zoom_video", "zoom_share", "zoom_share_pause",
+    "zoom_chat", "zoom_participants", "zoom_hand", "zoom_view", "zoom_reactions",
+    "zoom_invite", "zoom_camera", "zoom_fullscreen", "zoom_record",
+    "zoom_slide_next", "zoom_slide_prev",
+)
+TEAMS_ACTIONS = (
+    "teams_mute", "teams_video", "teams_share", "teams_hand", "teams_lobby",
+)
 ALLOWED_ACTIONS = (
     "media_play_pause", "media_next", "media_prev",
     "volume_mute", "volume_up", "volume_down",
-    "toggle_dark_mode", "screenshot", "lock_screen",
+    "toggle_dark_mode", "screenshot", "lock_screen", "screen_peek",
     "open_app", "open_url", "whatsapp", "mailto",
-)
+) + ZOOM_ACTIONS + TEAMS_ACTIONS
+LINK_ACTIONS = ("open_url", "whatsapp", "mailto")
 BUTTON_SIZES = ("1x1", "2x1", "1x2", "2x2")
 DEFAULT_SHORTCUTS = [
     {"id": "claude_app", "label": "Claude", "icon": "✳️", "color": "#d97757", "group": "Apps", "action": "open_app", "app": "Claude"},
@@ -435,6 +546,23 @@ DEFAULT_SHORTCUTS = [
     {"id": "google_calendar", "label": "Google Calendar", "icon": "🗓️", "color": "#388bfd", "group": "Links", "action": "open_url", "url": "https://calendar.google.com"},
     {"id": "github", "label": "GitHub", "icon": "🐙", "color": "#8957e5", "group": "Links", "action": "open_url", "url": "https://github.com"},
 ]
+# the closest Windows app for each Mac app in the starter sets (here and in bin/shortpal)
+WINDOWS_APPS = {"Mail": "Outlook", "Notes": "Notepad", "Finder": "File Explorer", "Safari": "Microsoft Edge",
+                "Messages": "Phone Link"}
+
+
+def localize_app(b):
+    """Starter button adjusted to this computer."""
+    b = dict(b)
+    new = WINDOWS_APPS.get(b.get("app")) if IS_WIN else None
+    if new:
+        if b["label"] == b["app"]:
+            b["label"] = new
+        b["app"] = new
+    return b
+
+
+DEFAULT_SHORTCUTS = [localize_app(b) for b in DEFAULT_SHORTCUTS]
 
 
 def ensure_shortcuts_file():
@@ -582,6 +710,92 @@ OSA_MUTE = 'set volume output muted (not (output muted of (get volume settings))
 OSA_VOL_UP = 'set volume output volume ((output volume of (get volume settings)) + 10)'
 OSA_VOL_DOWN = 'set volume output volume ((output volume of (get volume settings)) - 10)'
 OSA_DARK = 'tell application "System Events" to tell appearance preferences to set dark mode to not dark mode'
+# macOS virtual key codes for the fixed Zoom / Teams shortcuts.
+MAC_KEYCODES = {
+    "a": 0x00, "s": 0x01, "f": 0x03, "h": 0x04, "v": 0x09, "w": 0x0D, "e": 0x0E, "r": 0x0F,
+    "y": 0x10, "t": 0x11, "o": 0x1F, "u": 0x20, "i": 0x22, "k": 0x28, "n": 0x2D, "m": 0x2E,
+    "left": 0x7B, "right": 0x7C,
+}
+MAC_MOD_FLAGS = {
+    "shift down": 0x00020000,
+    "control down": 0x00040000,
+    "option down": 0x00080000,
+    "command down": 0x00100000,
+}
+
+# Official Zoom Workplace shortcuts. The phone never sends keys; each action is a fixed script.
+ZOOM_MAC = {
+    "zoom_mute": ("a", "command down, shift down"),
+    "zoom_video": ("v", "command down, shift down"),
+    "zoom_share": ("s", "command down, shift down"),
+    "zoom_share_pause": ("t", "command down, shift down"),
+    "zoom_chat": ("h", "command down, shift down"),
+    "zoom_participants": ("u", "command down"),
+    "zoom_hand": ("y", "option down"),
+    "zoom_view": ("w", "command down, shift down"),
+    "zoom_reactions": ("y", "command down, shift down"),
+    "zoom_invite": ("i", "command down"),
+    "zoom_camera": ("n", "command down, shift down"),
+    "zoom_fullscreen": ("f", "command down, shift down"),
+    "zoom_record": ("r", "command down, shift down"),
+}
+
+# Official Keynote / PowerPoint / Zoom slide-control keys. Do not focus Zoom:
+# the slideshow window must keep focus while the screen is shared.
+ZOOM_SLIDE_MAC = {
+    "zoom_slide_next": "right",
+    "zoom_slide_prev": "left",
+}
+
+
+def zoom_mac_script(action):
+    key, mods = ZOOM_MAC[action]
+    return (
+        'tell application "System Events"\n'
+        '  if not (exists process "zoom.us") then error "Zoom is not running"\n'
+        'end tell\n'
+        'tell application "zoom.us" to activate\n'
+        'delay 0.2\n'
+        'tell application "System Events" to key code %d using {%s}'
+    ) % (MAC_KEYCODES[key], mods)
+
+
+def zoom_slide_script(action):
+    key = ZOOM_SLIDE_MAC[action]
+    return (
+        'tell application "System Events"\n'
+        '  if not (exists process "zoom.us") then error "Zoom is not running"\n'
+        'end tell\n'
+        'if application "Keynote" is running then\n'
+        '  tell application "Keynote" to activate\n'
+        'else if application "Microsoft PowerPoint" is running then\n'
+        '  tell application "Microsoft PowerPoint" to activate\n'
+        'end if\n'
+        'delay 0.2\n'
+        'tell application "System Events" to key code %d'
+    ) % MAC_KEYCODES[key]
+
+
+# Official Microsoft Teams desktop meeting shortcuts. Chat and participants have no published shortcut.
+TEAMS_MAC = {
+    "teams_mute": ("m", "command down, shift down"),
+    "teams_video": ("o", "command down, shift down"),
+    "teams_share": ("e", "command down, shift down"),
+    "teams_hand": ("k", "command down, shift down"),
+    "teams_lobby": ("y", "command down, shift down"),
+}
+
+
+def teams_mac_script(action):
+    key, mods = TEAMS_MAC[action]
+    return (
+        'tell application "System Events"\n'
+        '  if not (exists process "MSTeams") then error "Teams is not running"\n'
+        'end tell\n'
+        'tell application id "com.microsoft.teams2" to activate\n'
+        'delay 0.2\n'
+        'tell application "System Events" to key code %d using {%s}'
+    ) % (MAC_KEYCODES[key], mods)
 
 
 def build_command(b):
@@ -627,27 +841,200 @@ def build_command(b):
         if b.get("subject"):
             url += "?subject=" + quote(b["subject"], safe="")
         return ["open", url]
+    if a in ZOOM_MAC:
+        return ["osascript", "-e", zoom_mac_script(a)]
+    if a in ZOOM_SLIDE_MAC:
+        return ["osascript", "-e", zoom_slide_script(a)]
+    if a in TEAMS_MAC:
+        return ["osascript", "-e", teams_mac_script(a)]
     return None
 
 
+def build_windows_command(b):
+    """Same contract as build_command: a validated button becomes one fixed (kind, value) pair."""
+    a = b["action"]
+    if a == "open_app":
+        return ["open_app", b["app"]]
+    if a in LINK_ACTIONS:
+        return ["startfile", build_command(b)[1]]
+    if a in ("toggle_dark_mode", "lock_screen"):
+        return [a, ""]
+    return ["keys", a] if a in ALLOWED_ACTIONS else None
+
+
+def platform_command(b):
+    if IS_WIN:
+        return build_windows_command(b)
+    argv = build_command(b)
+    if IS_MAC or DRY_RUN:
+        return argv
+    return ["xdg-open", argv[1]] if b["action"] in LINK_ACTIONS else None
+
+
 RUN_LOCK = threading.Lock()
+MEETING_LOCK = threading.Lock()
 LAST_RUN = {}
 
 
-def run_shortcut(b):
-    argv = build_command(b)
-    if not argv:
+def mac_ax_trusted():
+    """True when this Python process may send keystrokes."""
+    if not IS_MAC:
+        return False
+    try:
+        appserv = ctypes.cdll.LoadLibrary(ctypes.util.find_library("ApplicationServices"))
+        appserv.AXIsProcessTrusted.restype = ctypes.c_bool
+        return bool(appserv.AXIsProcessTrusted())
+    except Exception:
+        return False
+
+
+def mac_screen_capture_ok():
+    """True when this process may capture the screen."""
+    if not IS_MAC:
+        return False
+    try:
+        cg = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreGraphics"))
+        cg.CGPreflightScreenCaptureAccess.restype = ctypes.c_bool
+        return bool(cg.CGPreflightScreenCaptureAccess())
+    except Exception:
+        return False
+
+
+def mac_request_screen_capture():
+    """Ask macOS to show the Screen Recording prompt for this process."""
+    if not IS_MAC:
+        return False
+    try:
+        cg = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreGraphics"))
+        cg.CGRequestScreenCaptureAccess.restype = ctypes.c_bool
+        return bool(cg.CGRequestScreenCaptureAccess())
+    except Exception:
+        return False
+
+
+def mac_post_shortcut(key, mods):
+    """Send one fixed shortcut from this process. Requires Accessibility for Python."""
+    cg = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreGraphics"))
+    cf = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreFoundation"))
+    cg.CGEventCreateKeyboardEvent.restype = ctypes.c_void_p
+    cg.CGEventCreateKeyboardEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_bool]
+    cg.CGEventSetFlags.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
+    cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+    cf.CFRelease.argtypes = [ctypes.c_void_p]
+    flags = 0
+    if mods:
+        for part in mods.split(","):
+            part = part.strip()
+            if part:
+                flags |= MAC_MOD_FLAGS[part]
+    code = MAC_KEYCODES[key]
+    for down in (True, False):
+        ev = cg.CGEventCreateKeyboardEvent(None, code, down)
+        if not ev:
+            return False
+        cg.CGEventSetFlags(ev, flags)
+        cg.CGEventPost(0, ev)  # kCGHIDEventTap
+        cf.CFRelease(ev)
+    return True
+
+
+def run_mac_meeting(kind, action):
+    """Focus Zoom or Teams and send one official shortcut. Does not use osascript keystrokes."""
+    table = ZOOM_MAC if kind == "zoom" else TEAMS_MAC
+    proc = "zoom.us" if kind == "zoom" else "MSTeams"
+    opener = ["open", "-a", "zoom.us"] if kind == "zoom" else ["open", "-b", "com.microsoft.teams2"]
+    missing = "Zoom is not running" if kind == "zoom" else "Teams is not running"
+    if action not in table:
         return False, "unsupported action"
-    if DRY_RUN or not IS_MAC:
-        # Test mode: never perform real actions off macOS or when dry-run is set.
+    with MEETING_LOCK:
+        return _run_mac_meeting_locked(kind, action, table, proc, opener, missing)
+
+
+def _run_mac_meeting_locked(kind, action, table, proc, opener, missing):
+    try:
+        running = subprocess.run(["pgrep", "-x", proc], capture_output=True, text=True, timeout=5)
+    except Exception as e:
+        return False, type(e).__name__
+    if running.returncode != 0:
+        return False, missing
+    if not mac_ax_trusted():
+        return False, "Python needs Accessibility permission to control Zoom and Teams"
+    try:
+        subprocess.run(opener, capture_output=True, text=True, timeout=5)
+    except Exception as e:
+        return False, type(e).__name__
+    time.sleep(0.25)
+    key, mods = table[action]
+    if not mac_post_shortcut(key, mods):
+        return False, "could not send shortcut"
+    return True, "ok"
+
+
+def run_mac_slide(action):
+    """Advance a shared slideshow. Keep focus on Keynote or PowerPoint, never Zoom."""
+    if action not in ZOOM_SLIDE_MAC:
+        return False, "unsupported action"
+    with MEETING_LOCK:
+        return _run_mac_slide_locked(action)
+
+
+def _mac_process_running(name):
+    running = subprocess.run(["pgrep", "-x", name], capture_output=True, text=True, timeout=5)
+    return running.returncode == 0
+
+
+def _run_mac_slide_locked(action):
+    try:
+        if not _mac_process_running("zoom.us"):
+            return False, "Zoom is not running"
+    except Exception as e:
+        return False, type(e).__name__
+    if not mac_ax_trusted():
+        return False, "Python needs Accessibility permission to control Zoom and Teams"
+    for proc, opener in (
+        ("Keynote", ["open", "-a", "Keynote"]),
+        ("Microsoft PowerPoint", ["open", "-a", "Microsoft PowerPoint"]),
+    ):
+        try:
+            if _mac_process_running(proc):
+                subprocess.run(opener, capture_output=True, text=True, timeout=5)
+                time.sleep(0.25)
+                break
+        except Exception as e:
+            return False, type(e).__name__
+    if not mac_post_shortcut(ZOOM_SLIDE_MAC[action], ""):
+        return False, "could not send shortcut"
+    return True, "ok"
+
+
+def run_shortcut(b):
+    argv = platform_command(b)
+    if not argv:
+        return False, "not supported on this computer"
+    if DRY_RUN:
         try:
             with open(os.path.join(HOME, "shortcuts-dryrun.log"), "a", encoding="utf-8") as f:
-                f.write(json.dumps({"id": b["id"], "argv0": argv[0], "argc": len(argv), "target": argv[-1] if argv[0] == "open" else None}, ensure_ascii=False) + "\n")
+                f.write(json.dumps({"id": b["id"], "argv0": argv[0], "argc": len(argv), "target": argv[-1] if argv[0] in ("open", "startfile", "open_app") else None}, ensure_ascii=False) + "\n")
         except OSError:
             pass
         return True, "dry-run"
+    if IS_MAC and b["action"] in ZOOM_SLIDE_MAC:
+        return run_mac_slide(b["action"])
+    if IS_MAC and b["action"] in ZOOM_MAC:
+        return run_mac_meeting("zoom", b["action"])
+    if IS_MAC and b["action"] in TEAMS_MAC:
+        return run_mac_meeting("teams", b["action"])
+    if IS_WIN:
+        try:
+            return winplat.run_action(argv)
+        except Exception as e:
+            return False, type(e).__name__
+    return run_argv(argv)
+
+
+def run_argv(argv, timeout=15):
     try:
-        p = subprocess.run(argv, shell=False, capture_output=True, text=True, timeout=15,
+        p = subprocess.run(argv, shell=False, capture_output=True, text=True, timeout=timeout,
                            stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return False, "timeout"
@@ -657,6 +1044,69 @@ def run_shortcut(b):
         err = (p.stderr or "").strip().splitlines()
         return False, clip(err[-1] if err else "exit %d" % p.returncode, 160)
     return True, "ok"
+
+
+PEEK_DRY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+PEEK_APP = "/Applications/ShortPal.app"
+
+
+def peek_command(path):
+    """Launch the ShortPal app so macOS attributes Screen Recording to ShortPal, not Python."""
+    return ["open", "-W", "-n", PEEK_APP, "--args", "peek", path]
+
+
+def open_studio_on_computer():
+    """Open the local pairing page, which already has the Studio button. Never return its contents."""
+    if DRY_RUN:
+        return True, "dry-run"
+    pair = os.path.join(HOME, "pair.html")
+    if not os.path.isfile(pair):
+        try:
+            write_pair_file(PORT)
+        except Exception:
+            return False, "could not open Studio"
+    if IS_MAC:
+        return run_argv(["open", pair])
+    if IS_WIN:
+        try:
+            os.startfile(pair)
+            return True, "ok"
+        except Exception as e:
+            return False, type(e).__name__
+    return False, "not supported on this computer"
+
+
+def screen_peek():
+    """One JPEG of the main display as a data URL; the file never outlives this call."""
+    if DRY_RUN:
+        return True, "dry-run", PEEK_DRY_IMAGE
+    if not IS_MAC:
+        return False, "not supported on this computer", None
+    if not os.path.isdir(PEEK_APP):
+        return False, "ShortPal app missing", None
+    with tempfile.TemporaryDirectory(prefix="shortpal-peek-") as d:
+        path = os.path.join(d, "peek.jpg")
+        ok, msg = run_argv(peek_command(path), timeout=60)
+        err_path = path + ".err"
+        if os.path.isfile(err_path):
+            try:
+                with open(err_path, encoding="utf-8") as f:
+                    msg = f.read().strip() or msg
+            except OSError:
+                pass
+            ok = False
+        if not ok:
+            if "Screen Recording" in (msg or "") or "could not create image from display" in (msg or ""):
+                return False, "Screen Recording permission required", None
+            return False, msg, None
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError:
+            data = b""
+    if not data:
+        return False, "no image", None
+    return True, "ok", "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii")
 
 
 # ---------------------------------------------------------------- studio: config, logo, admin helpers
@@ -801,6 +1251,8 @@ def notify_config_updated():
 
 
 def list_installed_apps():
+    if IS_WIN:
+        return sorted({n for n in winplat.installed_app_names() if valid_app_name(n)}, key=str.lower)
     names = set()
     roots = ["/Applications", "/System/Applications", "/System/Applications/Utilities",
              "/Applications/Utilities", str(Path.home() / "Applications")]
@@ -884,23 +1336,31 @@ def write_pair_file(port):
     mdns = local_hostname()
     ip_url = "http://%s:%d/pair?token=%s" % (ip, port, TOKEN)
     local_url = ("http://%s:%d/pair?token=%s" % (mdns, port, TOKEN)) if mdns else None
+    pair_code = ensure_pair_code()
     html = """<!doctype html>
 <html lang="en" dir="ltr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pair ShortPal</title>
 <style>
- body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b0f14;color:#e6edf3;display:flex;flex-direction:column;align-items:center;padding:32px}
- h1{font-size:24px;margin:0 0 8px} p{color:#9aa7b4;max-width:520px;text-align:center;line-height:1.5}
- #qr{background:#fff;padding:18px;border-radius:16px;margin:14px 0} #qr svg{display:block;width:320px;height:320px}
- code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px}
+ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b0f14;color:#e6edf3;display:flex;flex-direction:column;align-items:center;margin:0;padding:32px 16px}
+ body::before{content:"";position:fixed;left:0;right:0;top:0;height:320px;z-index:-1;background:radial-gradient(ellipse 60% 70% at 50% -10%,rgba(56,139,253,.26),rgba(56,139,253,.07) 42%,transparent 72%)}
+ h1{font-size:24px;margin:0 0 8px} p{color:#9aa7b4;max-width:520px;text-align:center;line-height:1.5;margin:8px 0}
+ #qr{background:#fff;padding:16px;border-radius:24px;margin:16px 0;box-shadow:0 16px 40px rgba(0,0,0,.45)} #qr svg{display:block;width:320px;height:320px}
+ code{direction:ltr;unicode-bidi:embed;background:#151b23;padding:2px 8px;border-radius:8px}
  .warn{color:#f0b429;font-size:14px}
- .mode{display:flex;gap:8px;margin-top:8px}
- .mode button{font:inherit;font-size:13px;background:#161b22;color:#9aa7b4;border:1px solid #263140;border-radius:999px;padding:6px 14px;cursor:pointer}
- .mode button.on{background:#388bfd;border-color:#388bfd;color:#fff;font-weight:700}
- a.studio{display:inline-block;margin-top:14px;background:#388bfd;color:#fff;text-decoration:none;font-weight:700;font-size:18px;padding:14px 26px;border-radius:14px}
+ .mode{display:flex;gap:4px;margin-top:16px;padding:4px;border-radius:16px;background:#151b23;border:1px solid #263140}
+ .mode[hidden]{display:none}
+ .mode button{font:inherit;font-size:13px;background:none;color:#9aa7b4;border:0;border-radius:8px;min-height:40px;padding:0 16px;cursor:pointer}
+ .mode button.on{background:#388bfd;color:#fff;font-weight:700}
+ a.studio{display:inline-block;margin-top:16px;background:#388bfd;color:#fff;text-decoration:none;font-weight:700;font-size:18px;padding:16px 24px;border-radius:16px}
+ .logo{width:72px;height:72px;border-radius:18px;display:block;margin:0 0 16px}
+ .code{font-size:32px;letter-spacing:.22em;font-weight:800;margin:8px 0 0;direction:ltr;color:#e6edf3;background:rgba(21,27,35,.9);border:1px solid rgba(230,237,243,.14);border-radius:16px;padding:8px 24px}
 </style></head><body>
-<h1 id="tTitle">Pair your iPhone</h1>
-<p id="tDesc">Scan this QR code with your iPhone camera (on the same Wi-Fi), then optionally add it to your Home Screen: Share → "Add to Home Screen".</p>
+<img class="logo" src="http://127.0.0.1:__PORT__/icon-180.png" alt="">
+<h1 id="tTitle">Pair your phone</h1>
+<p id="tDesc">Scan this QR code with your phone camera (on the same Wi-Fi). The scan opens Safari. The Home Screen app needs the pairing code below.</p>
+<p id="tCodeLabel">Home Screen pairing code</p>
+<p class="code" id="pairCode">__PAIR_CODE__</p>
 <div class="mode" id="modeBar" hidden>
   <button type="button" id="btnLocal" class="on">Computer name (.local)</button>
   <button type="button" id="btnIp">IP</button>
@@ -918,8 +1378,9 @@ def write_pair_file(port):
     document.documentElement.lang = 'he';
     document.documentElement.dir = 'rtl';
     document.title = 'צימוד ShortPal';
-    document.getElementById('tTitle').textContent = 'צימוד ה-iPhone לפאנל';
-    document.getElementById('tDesc').textContent = 'סרוק את הקוד במצלמה של ה-iPhone (כשהוא באותה רשת Wi-Fi), ואז אפשר להוסיף את הפאנל למסך הבית: שיתוף ← ״הוסף למסך הבית״.';
+    document.getElementById('tTitle').textContent = 'צימוד הטלפון לפאנל';
+    document.getElementById('tDesc').textContent = 'סרוק את הקוד במצלמת הטלפון (כשהוא באותה רשת Wi-Fi). הסריקה פותחת את Safari. אפליקציית מסך הבית צריכה את קוד הצימוד שלמטה.';
+    document.getElementById('tCodeLabel').textContent = 'קוד צימוד לאפליקציית מסך הבית';
     document.getElementById('tAddr').textContent = 'כתובת השרת:';
     document.getElementById('tWarn').textContent = 'הקובץ הזה מכיל את מפתח הגישה. אל תשתף אותו ואל תשלח צילום שלו.';
     document.getElementById('tStudio').textContent = 'פתח פאנל עריכה מקומי';
@@ -954,6 +1415,8 @@ def write_pair_file(port):
     html = html.replace("__LOCAL_URL__", json.dumps(local_url))
     html = html.replace("__LOCAL_HOST__", json.dumps(("%s:%d" % (mdns, port)) if mdns else None))
     html = html.replace("__HOST__", ("%s:%d" % (mdns, port)) if mdns else ("%s:%d" % (ip, port)))
+    html = html.replace("__PORT__", str(port))
+    html = html.replace("__PAIR_CODE__", pair_code)
     studio_url = "http://127.0.0.1:%d/pair?token=%s&next=/studio" % (port, TOKEN)
     html = html.replace("__STUDIO__", studio_url.replace("&", "&amp;").replace('"', "&quot;"))
     path = os.path.join(HOME, "pair.html")
@@ -968,25 +1431,52 @@ def write_pair_file(port):
 
 
 # ---------------------------------------------------------------- HTTP
+# Shared look for the small server-rendered pages: dark card under a soft screen glow.
+PAGE_STYLE = (
+    "body{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;"
+    "align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}"
+    "body::before{content:\"\";position:fixed;left:0;right:0;top:0;height:320px;z-index:-1;"
+    "background:radial-gradient(ellipse 80% 70% at 50% -10%,rgba(56,139,253,.26),rgba(56,139,253,.07) 42%,transparent 72%)}"
+    ".c{max-width:420px;text-align:center;background:rgba(21,27,35,.9);border:1px solid rgba(230,237,243,.14);border-radius:24px;padding:32px 24px;box-shadow:0 16px 40px rgba(0,0,0,.45)}"
+    "h1{font-size:22px;margin:0 0 16px}p{color:#9aa7b4;line-height:1.6;margin:0 0 16px}"
+    "code{direction:ltr;unicode-bidi:embed;background:#0b0f14;padding:2px 8px;border-radius:8px;color:#e6edf3}"
+    ".lock{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 16px}"
+    "form{margin-top:24px;display:grid;gap:8px}label{font-size:13px;color:#9aa7b4}"
+    "input{font:inherit;font-size:22px;letter-spacing:.18em;text-align:center;text-transform:uppercase;background:#0b0f14;color:#e6edf3;border:1px solid #263140;border-radius:16px;padding:16px;min-width:0}"
+    "button{font:inherit;font-weight:700;background:#388bfd;color:#fff;border:0;border-radius:16px;min-height:48px;padding:0 16px}"
+)
+
 LOCKED_PAGE = """<!doctype html>
 <html lang="en" dir="ltr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f14">
 <title>ShortPal</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:380px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}.lock{font-size:48px}</style></head>
-<body><div class="c"><div class="lock">🔒</div><h1>Panel locked</h1>
-<p>To pair this device, open <b>pair.html</b> in <code>~/.shortpal</code> on your Mac and scan the QR code with your iPhone camera.</p></div></body></html>"""
+<style>__STYLE__</style></head>
+<body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>Panel locked</h1>
+<p>To pair this device, open <b>pair.html</b> in <code>__HOME__</code> on your computer and scan the QR code with your phone camera.</p>
+<p>The Home Screen app does not share the Safari login. Open ShortPal from the Home Screen and enter the pairing code shown on the computer.</p>
+<form method="post" action="/pair-code">
+<label for="code">Pairing code</label>
+<input id="code" name="code" maxlength="12" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false">
+<button type="submit">Connect this app</button>
+</form>
+</div></body></html>"""
 
 LOCKED_PAGE_HE = """<!doctype html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f14">
 <title>ShortPal</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:380px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}.lock{font-size:48px}</style></head>
-<body><div class="c"><div class="lock">🔒</div><h1>הפאנל נעול</h1>
-<p>כדי לחבר את המכשיר הזה, פתח ב-Mac את הקובץ <b>pair.html</b> שבתיקייה ‎<code>~/.shortpal</code> וסרוק את קוד ה-QR במצלמה של ה-iPhone.</p></div></body></html>"""
+<style>__STYLE__</style></head>
+<body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>הפאנל נעול</h1>
+<p>כדי לחבר את המכשיר הזה, פתח במחשב את הקובץ <b>pair.html</b> שבתיקייה ‎<code>__HOME__</code> וסרוק את קוד ה-QR במצלמת הטלפון.</p>
+<p>אפליקציית מסך הבית לא משתפת את החיבור של Safari. פתח את ShortPal ממסך הבית והזן את קוד הצימוד שמופיע במחשב.</p>
+<form method="post" action="/pair-code">
+<label for="code">קוד צימוד</label>
+<input id="code" name="code" maxlength="12" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false">
+<button type="submit">חבר את האפליקציה</button>
+</form>
+</div></body></html>"""
 
 STATIC = {
     "/manifest.json": ("manifest.json", "application/manifest+json"),
@@ -1001,41 +1491,49 @@ STUDIO_UNAUTHORIZED_PAGE = """<!doctype html>
 <html lang="en" dir="ltr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ShortPal Studio</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}</style></head>
-<body><div class="c"><div style="font-size:48px">🔒</div><h1>Open Studio from the pairing page</h1>
-<p>Open the local pairing page on your Mac and click "Open local Studio editor":</p>
-<p><code>open ~/.shortpal/pair.html</code></p>
+<style>__STYLE__</style></head>
+<body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>Open Studio from the pairing page</h1>
+<p>Open the local pairing page on your computer and click "Open local Studio editor":</p>
+<p><code>open __HOME__/pair.html</code></p>
 <p>Or in the terminal: <code>shortpal studio</code></p></div></body></html>"""
 
 STUDIO_UNAUTHORIZED_PAGE_HE = """<!doctype html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ShortPal Studio</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}</style></head>
-<body><div class="c"><div style="font-size:48px">🔒</div><h1>צריך להיכנס ל-Studio דרך דף הצימוד</h1>
-<p>פתח ב-Mac את דף הצימוד ולחץ על ״פתח פאנל עריכה מקומי״:</p>
-<p><code>open ~/.shortpal/pair.html</code></p>
+<style>__STYLE__</style></head>
+<body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>צריך להיכנס ל-Studio דרך דף הצימוד</h1>
+<p>פתח במחשב את דף הצימוד ולחץ על ״פתח פאנל עריכה מקומי״:</p>
+<p><code>open __HOME__/pair.html</code></p>
 <p>או בטרמינל: <code>shortpal studio</code></p></div></body></html>"""
 
 STUDIO_FORBIDDEN_PAGE = """<!doctype html>
 <html lang="en" dir="ltr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ShortPal Studio</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}</style></head>
-<body><div class="c"><div style="font-size:48px">⛔</div><h1>Studio is only available on this computer</h1>
+<style>__STYLE__</style></head>
+<body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>Studio is only available on this computer</h1>
 <p>The local editor cannot be opened from a phone or another device on the network.</p></div></body></html>"""
 
 STUDIO_FORBIDDEN_PAGE_HE = """<!doctype html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ShortPal Studio</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}</style></head>
-<body><div class="c"><div style="font-size:48px">⛔</div><h1>Studio זמין רק על המחשב עצמו</h1>
+<style>__STYLE__</style></head>
+<body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>Studio זמין רק על המחשב עצמו</h1>
 <p>אי אפשר לפתוח את פאנל העריכה מהטלפון או ממכשיר אחר ברשת.</p></div></body></html>"""
+
+
+def home_label():
+    home = Path(HOME).resolve()
+    try:
+        return "~/" + str(home.relative_to(Path.home().resolve()))
+    except ValueError:
+        return str(home)
+
+
+def with_home(page):
+    return page.replace("__STYLE__", PAGE_STYLE).replace("__HOME__", home_label())
 
 
 def prefers_hebrew(accept_language):
@@ -1048,6 +1546,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "ShortPal/" + VERSION
     sys_version = ""
     protocol_version = "HTTP/1.1"
+    timeout = 30  # per socket read/write, so an idle or stalled client cannot hold a thread forever
 
     def log_message(self, fmt, *args):
         # Never log query strings (the pairing URL carries the token).
@@ -1055,7 +1554,7 @@ class Handler(BaseHTTPRequestHandler):
             path = urlparse(self.path).path
         except Exception:
             path = "?"
-        sys.stderr.write("%s %s %s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), self.client_address[0], self.command, path))
+        sys.stderr.write("%s %s %s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), self.client_address[0], getattr(self, "command", "-"), path))
 
     def send_bytes(self, code, body, ctype="application/json; charset=utf-8", headers=None):
         if isinstance(body, (dict, list)):
@@ -1116,6 +1615,9 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def _length(self):
+        if self.headers.get("Transfer-Encoding"):
+            self.close_connection = True  # chunked bodies are not supported; do not parse them as a next request
+            return 0
         try:
             return int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -1124,6 +1626,7 @@ class Handler(BaseHTTPRequestHandler):
     def read_json(self):
         n = self._length()
         if n <= 0 or n > MAX_BODY:
+            self.close_connection = True  # the unread body must not be parsed as the next request
             return None
         try:
             return json.loads(self.rfile.read(n).decode("utf-8"))
@@ -1165,19 +1668,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_bytes(200, {"ok": True})
         if path in STATIC:
             return self.serve_static(*STATIC[path])
+        if path == "/pair-code":
+            return self.json_error(405, "use POST")
         if path in ("/", "/index.html"):
             if self.is_authed():
                 return self.serve_static("index.html", "text/html; charset=utf-8", csp=True, embeddable=True)
-            page = LOCKED_PAGE_HE if prefers_hebrew(self.headers.get("Accept-Language")) else LOCKED_PAGE
+            page = with_home(LOCKED_PAGE_HE if prefers_hebrew(self.headers.get("Accept-Language")) else LOCKED_PAGE)
             return self.send_bytes(200, page, "text/html; charset=utf-8",
-                                   {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+                                   {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'"})
         if path.startswith("/api/admin/") and not is_loopback(self.client_address[0]):
             return self.json_error(403, "studio is available only on this computer")
         if path.startswith("/api/") or path == "/events":
             if not self.is_authed():
                 return self.json_error(401, "unauthorized")
             if path == "/api/stats":
-                return self.send_bytes(200, STATS.get())
+                return self.send_bytes(200, STATS.get() or {})
             if path == "/api/status":
                 with LOCK:
                     expire_locked()
@@ -1207,6 +1712,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.lan_blocked():
             return
         path = urlparse(self.path).path
+        if path == "/pair-code":
+            return self.handle_pair_code()
         if path.startswith("/api/admin/"):
             return self.handle_admin_write("POST", path)
         if not path.startswith("/api/"):
@@ -1231,6 +1738,8 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/shortcuts/([A-Za-z0-9_-]{1,40})/run", path)
         if m:
             return self.handle_shortcut_run(m.group(1))
+        if path == "/api/studio/open":
+            return self.handle_studio_open()
         self.drain()
         return self.json_error(404, "not found")
 
@@ -1275,18 +1784,24 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def handle_studio_open(self):
+        """Ask this computer to open the local Studio page. The phone never receives the Studio URL or key."""
+        self.drain()
+        ok, msg = open_studio_on_computer()
+        return self.send_bytes(200 if ok else 500, {"ok": ok, "result": msg})
+
     def handle_studio_page(self):
         wants_html = "text/html" in (self.headers.get("Accept") or "")
         he = prefers_hebrew(self.headers.get("Accept-Language"))
         if not is_loopback(self.client_address[0]):
             if wants_html:
-                return self.send_bytes(403, STUDIO_FORBIDDEN_PAGE_HE if he else STUDIO_FORBIDDEN_PAGE, "text/html; charset=utf-8",
-                                       {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+                return self.send_bytes(403, with_home(STUDIO_FORBIDDEN_PAGE_HE if he else STUDIO_FORBIDDEN_PAGE), "text/html; charset=utf-8",
+                                       {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'"})
             return self.json_error(403, "studio is available only on this computer")
         if not self.is_authed():
             if wants_html:
-                return self.send_bytes(401, STUDIO_UNAUTHORIZED_PAGE_HE if he else STUDIO_UNAUTHORIZED_PAGE, "text/html; charset=utf-8",
-                                       {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+                return self.send_bytes(401, with_home(STUDIO_UNAUTHORIZED_PAGE_HE if he else STUDIO_UNAUTHORIZED_PAGE), "text/html; charset=utf-8",
+                                       {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'"})
             return self.json_error(401, "unauthorized")
         return self.serve_static("studio.html", "text/html; charset=utf-8", csp=True, frames=True)
 
@@ -1306,7 +1821,7 @@ class Handler(BaseHTTPRequestHandler):
             buttons, warning = load_shortcuts()
             return self.send_bytes(200, {"config": public_config(), "buttons": buttons, "warning": warning,
                                          "sizes": list(BUTTON_SIZES), "actions": list(ALLOWED_ACTIONS),
-                                         "dry_run": DRY_RUN or not IS_MAC, "version": VERSION})
+                                         "dry_run": DRY_RUN, "version": VERSION})
         if path == "/api/admin/apps":
             return self.send_bytes(200, {"apps": list_installed_apps()})
         if path == "/api/admin/pairing":
@@ -1318,6 +1833,7 @@ class Handler(BaseHTTPRequestHandler):
                 "host": "%s:%d" % (ip, port),
                 "local_pair_url": ("http://%s:%d/pair?token=%s" % (mdns, port, TOKEN)) if mdns else None,
                 "local_host": ("%s:%d" % (mdns, port)) if mdns else None,
+                "pair_code": ensure_pair_code(rewrite=True),
             })
         return self.json_error(404, "not found")
 
@@ -1427,8 +1943,15 @@ class Handler(BaseHTTPRequestHandler):
             if now - LAST_RUN.get(sid, 0) < 0.4:
                 return self.json_error(429, "too fast")
             LAST_RUN[sid] = now
-            ok, msg = run_shortcut(b)
-        return self.send_bytes(200 if ok else 500, {"ok": ok, "id": sid, "label": b["label"], "result": msg})
+        # outside the lock: one slow app must not block the other buttons
+        if b["action"] == "screen_peek":
+            ok, msg, image = screen_peek()
+        else:
+            (ok, msg), image = run_shortcut(b), None
+        out = {"ok": ok, "id": sid, "label": b["label"], "result": msg}
+        if image:
+            out["image"] = image
+        return self.send_bytes(200 if ok else 500, out)
 
     def serve_static(self, name, ctype, csp=False, embeddable=False, frames=False):
         try:
@@ -1447,10 +1970,43 @@ class Handler(BaseHTTPRequestHandler):
             headers["X-Frame-Options"] = "SAMEORIGIN"
         return self.send_bytes(200, body, ctype, headers)
 
+    def handle_pair_code(self):
+        ip = self.client_address[0]
+        if not pair_code_allowed(ip):
+            self.drain()
+            page = with_home(LOCKED_PAGE_HE if prefers_hebrew(self.headers.get("Accept-Language")) else LOCKED_PAGE)
+            return self.send_bytes(429, page, "text/html; charset=utf-8")
+        n = self._length()
+        raw = self.rfile.read(n) if n > 0 else b""
+        code = ""
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype == "application/json":
+            try:
+                body = json.loads(raw.decode("utf-8") or "{}")
+                code = body.get("code") or ""
+            except Exception:
+                code = ""
+        else:
+            code = (parse_qs(raw.decode("utf-8", "replace")).get("code") or [""])[0]
+        ensure_pair_code(rewrite=True)
+        if not pair_code_ok(code):
+            note_pair_code_fail(ip)
+            page = with_home(LOCKED_PAGE_HE if prefers_hebrew(self.headers.get("Accept-Language")) else LOCKED_PAGE)
+            return self.send_bytes(401, page, "text/html; charset=utf-8",
+                                   {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'"})
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.send_header("Set-Cookie", "%s=%s; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000" % (COOKIE_NAME, SESSION_VALUE))
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        self.end_headers()
+
     def handle_pair(self, qs):
         tok = (qs.get("token") or [""])[0]
         if not token_ok(tok):
-            page = LOCKED_PAGE_HE if prefers_hebrew(self.headers.get("Accept-Language")) else LOCKED_PAGE
+            page = with_home(LOCKED_PAGE_HE if prefers_hebrew(self.headers.get("Accept-Language")) else LOCKED_PAGE)
             return self.send_bytes(401, page, "text/html; charset=utf-8")
         dest = "/"
         if (qs.get("next") or [""])[0] == "/studio" and is_loopback(self.client_address[0]):
@@ -1476,7 +2032,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         last_seq = -1
-        last_stats = 0.0
+        last_stats = None
         last_beat = time.time()
         last_countdown = 0.0
         last_rev = -1
@@ -1501,9 +2057,10 @@ class Handler(BaseHTTPRequestHandler):
                 if rev != last_rev:
                     last_rev = rev
                     self._sse("config_updated", {"rev": rev, "config": public_config()})
-                if time.time() - last_stats >= 3:
-                    last_stats = time.time()
-                    self._sse("stats", STATS.get())
+                stats = STATS.get(wait=False)
+                if stats and stats["collected_at"] != last_stats:
+                    last_stats = stats["collected_at"]
+                    self._sse("stats", stats)
                 if time.time() - last_beat >= 15:
                     last_beat = time.time()
                     self.wfile.write(b": ping\n\n")
@@ -1513,6 +2070,14 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError, ValueError):
             pass
         self.close_connection = True
+
+    def client_gone(self):
+        """True once the peer closed its side; the hook sends nothing after its request."""
+        try:
+            readable, _, _ = select.select([self.connection], [], [], 0)
+            return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+        except (OSError, ValueError):
+            return True
 
     def handle_hook_approval(self):
         body = self.read_json()
@@ -1549,6 +2114,11 @@ class Handler(BaseHTTPRequestHandler):
                 remaining = a["expires_at"] - time.time()
                 if remaining <= 0:
                     break
+                if self.client_gone():
+                    # answered or interrupted on the computer: take the card off the phone
+                    a["decision"] = "cancelled"
+                    add_event("cancelled", "No longer waiting: " + tool_name, a["session"])
+                    break
                 LOCK.wait(timeout=min(remaining, 1.0))
             if a["decision"] is None:
                 a["decision"] = "timeout" if not STOP.is_set() else "unavailable"
@@ -1557,6 +2127,9 @@ class Handler(BaseHTTPRequestHandler):
             a["finished_at"] = time.time()
             decision = a["decision"]
             bump()
+        if decision == "cancelled":
+            self.close_connection = True
+            return
         return self.send_bytes(200, {"id": aid, "decision": decision})
 
     def handle_hook_event(self):
@@ -1610,15 +2183,25 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class ReusableThreadingHTTPServer(ThreadingHTTPServer):
-    allow_reuse_address = True
+    # on Windows SO_REUSEADDR would let two programs share the port
+    allow_reuse_address = not IS_WIN
     daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # a phone that left Wi-Fi or a closed tab is normal; do not fill the log with tracebacks
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
 
 
 def main():
     global TOKEN, SESSION_VALUE
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     TOKEN = ensure_token()
     ensure_shortcuts_file()
     SESSION_VALUE = session_value(TOKEN)
+    ensure_pair_code()
     httpd = ReusableThreadingHTTPServer((BIND, PORT), Handler)
     httpd.daemon_threads = True
     port = httpd.server_address[1]

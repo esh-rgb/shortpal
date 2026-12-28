@@ -1,7 +1,8 @@
 # Security Policy
 
 ShortPal is a local server that lets a paired phone on the same Wi-Fi view Mac stats,
-answer Claude Code permission prompts, and press buttons that open apps and links on the computer.
+answer Claude Code permission prompts, and press buttons that open apps and links on the computer
+or show it a still image of the screen.
 This document describes what it protects against, and what it does not.
 
 ## Reporting
@@ -14,6 +15,7 @@ Assets:
 - The access key (`~/.shortpal/token`), which grants control of the panel.
 - The ability to open apps and links on the computer.
 - Claude Code permission decisions (Allow / Deny).
+- What is on the screen, when a screen peek button exists (see "Screen peek").
 - Local files written by the panel.
 
 Assumed attackers:
@@ -59,6 +61,14 @@ computer itself, after authentication, and is used to draw the QR code inside St
 The phone can never create, change or delete buttons: there is no phone-facing endpoint for that, and
 `PUT`/`DELETE`/`PATCH` on phone endpoints are rejected.
 
+A paired phone can ask the computer to open Studio locally (`POST /api/studio/open`). The response
+does not include the Studio address, the pairing page, or the access key. Studio itself stays
+loopback-only.
+
+`shortpal studio show` and `shortpal studio apply` are local CLI helpers for the same Studio state.
+They run only on the computer, validate every button and config field, and never print the access key.
+When the server is running they write through the loopback Studio API; otherwise they write the local files.
+
 ## Action allowlist
 
 Buttons are defined only in `~/.shortpal/shortcuts.json` (600), edited locally in Studio, with
@@ -73,9 +83,29 @@ Each button maps to a fixed action type, executed as an argument list with `shel
 | `whatsapp` | `open https://wa.me/<digits>[?text=...]` | 7 to 15 digits; message URL-encoded |
 | `mailto` | `open mailto:<email>[?subject=...]` | email format check; subject URL-encoded |
 | media, volume, dark mode, screenshot, lock screen | fixed `osascript` / `screencapture` / `pmset` commands | no user input |
+| `screen_peek` | `open -W -n /Applications/ShortPal.app --args peek <private temp file>` (macOS only) | no user input |
+| Zoom meeting controls | fixed Zoom shortcuts after focusing `zoom.us`; no leave/end meeting | no user input |
+| Zoom slide controls | Left / Right arrow after focusing Keynote or PowerPoint if running; Zoom is not activated | no user input |
+| Teams meeting controls | fixed Teams shortcuts after focusing Microsoft Teams; no leave/end call | no user input |
+
+On Windows the same validated buttons map to `ShellExecute` (links and Start menu apps, looked up by exact name),
+fixed key presses, a fixed registry value (dark mode) and `LockWorkStation`. File permissions there come from the
+user's profile folder, since Windows has no `600`/`700` modes.
 
 There is no action that runs arbitrary commands, and no request field is ever executed.
 Invalid entries are skipped when the file is read and rejected when saved from Studio.
+
+## Screen peek
+
+A `screen_peek` button sends one still image of the main display to the phone that pressed it. It exists only
+when added locally (it is not in the starter set) and gives no mouse or keyboard control.
+
+- The image is written to a new private temporary folder, read, returned in the run response as a `data:` URL,
+  and the folder is deleted before the response is sent. The phone drops the image when the viewer closes.
+- Whatever is on the screen (mail, messages, passwords being typed) reaches every phone that holds the key.
+  Remove the button when you do not need it, and use **Reset key & disconnect all devices** in Studio if a paired
+  phone is lost.
+- The image crosses the network as plain HTTP, like the rest of the panel (see "LAN HTTP caveat").
 
 ## Logo upload
 
@@ -103,8 +133,15 @@ Invalid entries are skipped when the file is read and rejected when saved from S
 The hook bridge talks only to `127.0.0.1` with the bearer key. If the panel is offline or nobody answers,
 it returns no decision and Claude Code shows its normal terminal prompt. Approval previews are shown up to
 8,000 characters; if a request is truncated, the server rejects `allow` with `409` so truncated content can
-only be denied or handed back to the terminal (`terminal`). The hook installer is a dry run by default and
+only be denied or handed back to the terminal (`terminal`). Every field of a Bash, Write or Edit call is listed,
+including flags such as `dangerouslyDisableSandbox`, and control, bidirectional and zero-width characters are
+printed as `[U+202E]`, so the preview matches what will run. The hook installer is a dry run by default and
 backs up `~/.claude/settings.json` before writing.
+
+## Connection limits
+
+Each socket read or write times out after 30 seconds. Oversized and chunked request bodies are refused and the
+connection is closed, so leftover bytes are never read as another request.
 
 ## No outbound traffic
 

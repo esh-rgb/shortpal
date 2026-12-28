@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 
@@ -20,6 +21,21 @@ sys.path.insert(0, HERE)
 import server  # noqa: E402
 
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+IS_WIN = os.name == "nt"
+OPEN_LINK, OPEN_APP = ("startfile", "open_app") if IS_WIN else ("open", "open")
+
+
+def file_mode(path, expected):
+    """Permission bits; Windows has none, so only the file's existence is checked there."""
+    mode = stat.S_IMODE(os.stat(path).st_mode)
+    return expected if IS_WIN else mode
+
+
+def server_log():
+    """A file, not a pipe: an unread pipe fills up (4 KB on Windows) and then blocks the server."""
+    return tempfile.TemporaryFile()
 
 
 def free_port():
@@ -56,8 +72,9 @@ class PanelTests(unittest.TestCase):
                    SHORTPAL_DRY_RUN="1")
         cls.panel_dir = os.path.join(cls.tmp, "panel")
         shutil.copytree(HERE, cls.panel_dir, ignore=shutil.ignore_patterns(".venv-test", "__pycache__", "pair.html", "*.tar.gz"))
+        cls.log = server_log()
         cls.proc = subprocess.Popen([sys.executable, os.path.join(cls.panel_dir, "server.py")], env=env,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                    stdout=cls.log, stderr=subprocess.STDOUT)
         cls.base = "http://127.0.0.1:%d" % cls.port
         for _ in range(50):
             try:
@@ -73,22 +90,23 @@ class PanelTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.proc.terminate()
         try:
-            cls.proc.communicate(timeout=5)
+            cls.proc.wait(5)
         except Exception:
             cls.proc.kill()
+        cls.log.close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     # --- token file
     def test_token_file(self):
         p = os.path.join(self.home, "token")
         self.assertEqual(len(self.token), 64)
-        self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
-        self.assertEqual(stat.S_IMODE(os.stat(self.home).st_mode), 0o700)
+        self.assertEqual(file_mode(p, 0o600), 0o600)
+        self.assertEqual(file_mode(self.home, 0o700), 0o700)
 
     def test_pair_file_local_only(self):
         p = os.path.join(self.home, "pair.html")
         self.assertTrue(os.path.exists(p))
-        self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
+        self.assertEqual(file_mode(p, 0o600), 0o600)
         with open(p, encoding="utf-8") as f:
             s = f.read()
         self.assertIn("/pair?token=", s)
@@ -117,11 +135,14 @@ class PanelTests(unittest.TestCase):
         code, _, body = req("GET", self.base + "/")
         self.assertEqual(code, 200)
         self.assertIn(b"Panel locked", body)
+        self.assertIn(b"pair.html", body)
+        self.assertIn(b"/pair-code", body)
         self.assertNotIn(b"approvals", body)
         self.assertNotIn(self.token.encode(), body)
         code, _, body_he = req("GET", self.base + "/", headers={"Accept-Language": "he-IL,he;q=0.9"})
         self.assertEqual(code, 200)
         self.assertIn("הפאנל נעול".encode(), body_he)
+        self.assertIn("קוד צימוד".encode(), body_he)
 
     def test_pairing_flow(self):
         code, _, _ = req("GET", self.base + "/pair?token=wrong")
@@ -147,6 +168,34 @@ class PanelTests(unittest.TestCase):
         code, _, body = req("GET", self.base + "/", headers={"Cookie": cookie})
         self.assertEqual(code, 200)
         self.assertIn(b"ShortPal", body)
+        self.assertIn(b"approvals", body)
+        with open(os.path.join(self.home, "pair.html"), encoding="utf-8") as f:
+            pair_html = f.read()
+        m = re.search(r'id="pairCode">([A-Z2-9]{8})<', pair_html)
+        self.assertTrue(m, "pairing page should show an 8-character Home Screen code")
+        pair_code = m.group(1)
+        self.assertNotIn(self.token, pair_code)
+        bad = urllib.request.Request(self.base + "/pair-code", data=b"code=WRONGCOD", method="POST",
+                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
+        try:
+            OPENER.open(bad, timeout=10)
+            self.fail("wrong pairing code should fail")
+        except urllib.error.HTTPError as e:
+            self.assertEqual(e.code, 401)
+            e.close()
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+        try:
+            resp = opener.open(urllib.request.Request(
+                self.base + "/pair-code", data=("code=" + pair_code).encode(), method="POST",
+                headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=10)
+            code, hdrs = resp.status, dict(resp.headers)
+        except urllib.error.HTTPError as e:
+            code, hdrs = e.code, dict(e.headers)
+            e.close()
+        self.assertEqual(code, 303)
+        pwa_cookie = hdrs.get("Set-Cookie", "").split(";")[0]
+        code, _, body = req("GET", self.base + "/", headers={"Cookie": pwa_cookie})
+        self.assertEqual(code, 200)
         self.assertIn(b"approvals", body)
         for path in ("/api/stats", "/api/status", "/api/approvals"):
             code, _, _ = req("GET", self.base + path, headers={"Cookie": cookie})
@@ -250,6 +299,26 @@ class PanelTests(unittest.TestCase):
         t.join(20)
         self.assertEqual(res[0], (0, ""))
 
+    def test_closed_hook_removes_approval(self):
+        env = dict(os.environ, SHORTPAL_HOME=self.home, SHORTPAL_PORT=str(self.port), SHORTPAL_APPROVAL_TIMEOUT="120")
+        p = subprocess.Popen([sys.executable, os.path.join(self.panel_dir, "claude-hook.py"), "approval"],
+                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, env=env)
+        p.stdin.write(json.dumps({"tool_name": "Bash", "tool_input": {"command": "echo closed-test"}}).encode())
+        p.stdin.close()
+        a = self._wait_pending("echo closed-test")
+        p.kill()
+        p.wait(10)
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            _, _, body = req("GET", self.base + "/api/approvals", headers=self.auth)
+            if a["id"] not in [x["id"] for x in json.loads(body)["pending"]]:
+                break
+            time.sleep(0.2)
+        else:
+            self.fail("approval stayed after its hook was closed")
+        code, _, _ = req("POST", self.base + "/api/approvals/%s/decision" % a["id"], {"decision": "allow"}, headers=self.auth)
+        self.assertEqual(code, 409)
+
     def test_long_command_up_to_8000_allowed(self):
         cmd = "echo " + ("a" * 1200)
         res = []
@@ -302,6 +371,21 @@ class PanelTests(unittest.TestCase):
                            input=json.dumps(hook), capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual((p.returncode, p.stdout), (0, ""))
 
+    def test_oversized_body_closes_connection(self):
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as s:
+            s.sendall(("POST /api/hooks/event HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\n"
+                       "Content-Length: 300000\r\n\r\nGET /healthz HTTP/1.1\r\n\r\n" % self.token).encode())
+            got = b""
+            try:
+                while True:
+                    chunk = s.recv(4096)
+                    if not chunk:
+                        break
+                    got += chunk
+            except ConnectionError:
+                pass
+        self.assertEqual(got.count(b"HTTP/1.1 "), 1)
+
     def test_status_events(self):
         env = dict(os.environ, SHORTPAL_HOME=self.home, SHORTPAL_PORT=str(self.port))
         for hook in ({"hook_event_name": "UserPromptSubmit", "prompt": "build it", "session_id": "s1"},
@@ -338,14 +422,18 @@ class PanelTests(unittest.TestCase):
         time.sleep(0.3)
         # server stderr is captured by the pipe; read what is available without blocking
         self.proc.terminate()
-        out, err = self.proc.communicate(timeout=5)
-        self.assertNotIn(self.token, err)
-        self.assertNotIn(self.token, out)
+        self.proc.wait(5)
+        self.log.seek(0)
+        text = self.log.read().decode("utf-8", "replace")
+        self.assertIn("/pair", text)
+        self.assertNotIn(self.token, text)
         # restart for any later tests
         env = dict(os.environ, SHORTPAL_HOME=self.home, SHORTPAL_PORT=str(self.port), SHORTPAL_BIND="127.0.0.1",
                                            SHORTPAL_DRY_RUN="1")
+        self.log.close()
+        type(self).log = server_log()
         type(self).proc = subprocess.Popen([sys.executable, os.path.join(self.panel_dir, "server.py")], env=env,
-                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                           stdout=type(self).log, stderr=subprocess.STDOUT)
         for _ in range(50):
             try:
                 req("GET", self.base + "/healthz")
@@ -440,6 +528,42 @@ Pages occupied by compressor:             80000.
         self.assertEqual(r["total"], 971350180 * 1024)
 
 
+class ApprovalPreviewTests(unittest.TestCase):
+    def test_extra_bash_fields_are_shown(self):
+        _, detail, _ = server.summarize_tool("Bash", {"command": "ls", "description": "list",
+                                                      "dangerouslyDisableSandbox": True})
+        self.assertIn("dangerouslyDisableSandbox: true", detail)
+        self.assertIn("list", detail)
+        _, detail, _ = server.summarize_tool("Edit", {"file_path": "/a", "old_string": "x", "new_string": "y",
+                                                      "replace_all": True})
+        self.assertIn("replace_all: true", detail)
+        self.assertIn("- x\n+ y", detail)
+
+    def test_hidden_characters_are_revealed(self):
+        summary, _, _ = server.summarize_tool("Bash", {"command": "echo \u202egnp.exe\u200b\x1b[0m"})
+        self.assertEqual(summary, "echo [U+202E]gnp.exe[U+200B][U+001B][0m")
+        for ok in ("שלום\tworld\nline", "a\r\nb", "👩\u200d💻"):
+            self.assertEqual(server.reveal_hidden(ok), ok)
+
+
+class StatsCacheTests(unittest.TestCase):
+    def test_slow_collection_does_not_block_the_stream(self):
+        original = server.collect_stats
+        server.collect_stats = lambda: time.sleep(0.5) or {"collected_at": 1}
+        try:
+            cache = server.StatsCache()
+            t0 = time.time()
+            self.assertIsNone(cache.get(wait=False))
+            self.assertLess(time.time() - t0, 0.3)
+            self.assertEqual(cache.get(), {"collected_at": 1})
+            cache.at = time.time() - 5  # a little old: returned at once while a refresh runs
+            t0 = time.time()
+            self.assertEqual(cache.get(), {"collected_at": 1})
+            self.assertLess(time.time() - t0, 0.3)
+        finally:
+            server.collect_stats = original
+
+
 class InstallerTests(unittest.TestCase):
     def test_installer_dry_run_apply_remove(self):
         tmp = tempfile.mkdtemp()
@@ -478,6 +602,7 @@ class InstallerTests(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+    @unittest.skipIf(IS_WIN, "POSIX command format")
     def test_installer_passes_panel_env_to_hook(self):
         tmp = tempfile.mkdtemp()
         try:
@@ -500,7 +625,7 @@ class InstallerTests(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         try:
             env = {k: v for k, v in os.environ.items() if k != "SHORTPAL_HOME"}
-            env["HOME"] = tmp
+            env["HOME"] = env["USERPROFILE"] = tmp
             probes = (("server.py", "HOME"), ("claude-hook.py", "HOME"))
             def homes():
                 out = []
@@ -524,6 +649,88 @@ class InstallerTests(unittest.TestCase):
 
 
 
+class PlatformTests(unittest.TestCase):
+    def test_windows_commands_are_fixed_pairs(self):
+        build = server.build_windows_command
+        self.assertEqual(build({"action": "open_app", "app": "Notepad"}), ["open_app", "Notepad"])
+        self.assertEqual(build({"action": "open_url", "url": "https://claude.ai"}), ["startfile", "https://claude.ai"])
+        self.assertEqual(build({"action": "mailto", "email": "a@b.co"}), ["startfile", "mailto:a@b.co"])
+        self.assertEqual(build({"action": "volume_up"}), ["keys", "volume_up"])
+        self.assertIsNone(build({"action": "shell", "command": "id"}))
+        for a in server.ALLOWED_ACTIONS:
+            self.assertEqual(len(build({"action": a, "app": "x", "url": "https://x", "phone": "1234567", "email": "a@b.co"})), 2, a)
+
+    def test_versions_match(self):
+        with open(os.path.join(HERE, "package.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["version"], server.VERSION)
+        p = subprocess.run([sys.executable, os.path.join(HERE, "bin", "shortpal"), "--version"], capture_output=True, text=True)
+        self.assertEqual(p.stdout.strip(), server.VERSION)
+
+    def test_cli_start_status_stop(self):
+        tmp = tempfile.mkdtemp(prefix="shortpal-cli-")
+        env = dict(os.environ, SHORTPAL_HOME=os.path.join(tmp, "h"), SHORTPAL_PORT=str(free_port()),
+                   SHORTPAL_BIND="127.0.0.1", SHORTPAL_DRY_RUN="1")
+
+        def cli(*args):
+            # output goes to a file: on Windows the background server would hold a pipe open
+            with tempfile.TemporaryFile() as out:
+                rc = subprocess.call([sys.executable, os.path.join(HERE, "bin", "shortpal")] + list(args),
+                                     stdout=out, stderr=out, env=env, timeout=60)
+                out.seek(0)
+                return rc, out.read().decode("utf-8", "replace")
+        try:
+            rc, text = cli("start")
+            self.assertEqual(rc, 0, text)
+            self.assertEqual(cli("status")[0], 0)
+            self.assertIn("already running", cli("start")[1])
+            rc, text = cli("stop")
+            self.assertEqual(rc, 0, text)
+            self.assertEqual(cli("status")[0], 3)
+        finally:
+            cli("stop")
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+@unittest.skipUnless(IS_WIN, "Windows only")
+class WindowsTests(unittest.TestCase):
+    def test_stats(self):
+        s = server.collect_stats()
+        self.assertGreater(s["ram"]["total"], s["ram"]["used"])
+        self.assertGreater(s["disk"]["total"], 0)
+        self.assertGreater(s["uptime_seconds"], 0)
+        time.sleep(0.5)
+        self.assertTrue(0 <= server.winplat.cpu() <= 100)
+
+    def test_power(self):
+        p = server.winplat.parse_power
+        self.assertIsNone(p(1, 128, 255, 0xFFFFFFFF))
+        self.assertEqual(p(1, 8, 50, 0xFFFFFFFF)["state"], "charging")
+        self.assertEqual(p(0, 0, 50, 3900), {"percent": 50, "state": "discharging", "on_ac": False, "remaining": "1:05"})
+
+    def test_apps_and_processes(self):
+        self.assertTrue(server.winplat.start_apps(), "Get-StartApps returned nothing")
+        self.assertIsNotNone(server.winplat._app_target("Notepad"))
+        self.assertIsNone(server.winplat._app_target("no such app 123"))
+        self.assertIn("py", os.path.basename(server.winplat.process_image(os.getpid())).lower())
+
+    def test_hook_command_runs(self):
+        tmp = tempfile.mkdtemp(prefix="shortpal hook ")
+        try:
+            sp = os.path.join(tmp, "settings.json")
+            env = dict(os.environ, CLAUDE_SETTINGS=sp, SHORTPAL_PORT=str(free_port()), SHORTPAL_HOME=os.path.join(tmp, "my home"))
+            inst = os.path.join(HERE, "install-claude-hooks.py")
+            subprocess.run([sys.executable, inst, "--apply"], check=True, capture_output=True, env=env)
+            with open(sp, encoding="utf-8") as f:
+                command = json.load(f)["hooks"]["Stop"][0]["hooks"][0]["command"]
+            self.assertIn("--env", command)
+            self.assertEqual(subprocess.run(command, input=b"{}", timeout=30).returncode, 0)
+            subprocess.run([sys.executable, inst, "--remove", "--apply"], check=True, capture_output=True, env=env)
+            with open(sp, encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["hooks"], {})
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class ShortcutTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -532,8 +739,9 @@ class ShortcutTests(unittest.TestCase):
         cls.port = free_port()
         cls.env = dict(os.environ, SHORTPAL_HOME=cls.home, SHORTPAL_PORT=str(cls.port), SHORTPAL_BIND="127.0.0.1",
                        SHORTPAL_DRY_RUN="1")  # never launch real apps or URLs during tests
+        cls.log = server_log()
         cls.proc = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py")], env=cls.env,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                    stdout=cls.log, stderr=subprocess.STDOUT)
         cls.base = "http://127.0.0.1:%d" % cls.port
         for _ in range(50):
             try:
@@ -551,9 +759,10 @@ class ShortcutTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.proc.terminate()
         try:
-            cls.proc.communicate(timeout=5)
+            cls.proc.wait(5)
         except Exception:
             cls.proc.kill()
+        cls.log.close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def cookie(self):
@@ -577,7 +786,7 @@ class ShortcutTests(unittest.TestCase):
 
     def test_01_defaults_created_securely(self):
         self.assertTrue(os.path.exists(self.shortcuts))
-        self.assertEqual(stat.S_IMODE(os.stat(self.shortcuts).st_mode), 0o600)
+        self.assertEqual(file_mode(self.shortcuts, 0o600), 0o600)
         with open(self.shortcuts, encoding="utf-8") as f:
             buttons = json.load(f)["buttons"]
         ids = [b["id"] for b in buttons]
@@ -615,7 +824,7 @@ class ShortcutTests(unittest.TestCase):
         lines = self.dry_lines()
         self.assertEqual(len(lines), before + 1)
         self.assertEqual(lines[-1]["id"], "terminal")
-        self.assertEqual(lines[-1]["argv0"], "open")
+        self.assertEqual(lines[-1]["argv0"], OPEN_APP)
         time.sleep(0.5)
         code, _, _ = req("POST", self.base + "/api/shortcuts/github/run", {}, headers=self.auth)
         self.assertEqual(code, 200)
@@ -636,6 +845,19 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(len(self.dry_lines()), before)
         code, _, _ = req("POST", self.base + "/api/shortcuts/finder/run", {}, headers={"Cookie": c, "Origin": self.base})
         self.assertEqual(code, 200)
+
+    def test_06b_phone_can_ask_the_computer_to_open_studio(self):
+        code, _, _ = req("POST", self.base + "/api/studio/open", {})
+        self.assertEqual(code, 401)
+        code, _, body = req("POST", self.base + "/api/studio/open", {}, headers=self.auth)
+        self.assertEqual(code, 200, body)
+        j = json.loads(body)
+        self.assertTrue(j["ok"])
+        text = body.decode("utf-8")
+        for leak in ("token", "pair.html", "/studio", "http://"):
+            self.assertNotIn(leak, text)
+        code, _, _ = req("GET", self.base + "/studio")
+        self.assertEqual(code, 401)
 
     def test_07_no_remote_editing(self):
         with open(self.shortcuts, encoding="utf-8") as f:
@@ -690,10 +912,152 @@ class ShortcutTests(unittest.TestCase):
         self.assertNotIn("shell=True", src)
         self.assertNotIn("os.system", src)
 
+    def test_09b_zoom_commands_are_fixed_shortcuts(self):
+        sys.path.insert(0, HERE)
+        import server
+        self.assertEqual(set(server.ZOOM_ACTIONS), set(server.ZOOM_MAC) | set(server.ZOOM_SLIDE_MAC))
+        mute = server.build_command({"action": "zoom_mute"})
+        self.assertEqual(mute[0], "osascript")
+        self.assertIn('key code 0 using {command down, shift down}', mute[2])
+        self.assertIn('process "zoom.us"', mute[2])
+        self.assertNotIn("leave", mute[2].lower())
+        record = server.build_command({"action": "zoom_record"})
+        self.assertIn('key code 15 using {command down, shift down}', record[2])
+        for action in server.ZOOM_ACTIONS:
+            argv = server.build_command({"action": action})
+            self.assertEqual(argv[0], "osascript", action)
+            self.assertEqual(len(argv), 3, action)
+            self.assertTrue(server.validate_button({"id": action, "label": action, "action": action}))
+        self.assertIsNone(server.validate_button({"id": "zoom_leave", "label": "Leave", "action": "zoom_leave"}))
+
+    def test_09e_zoom_slide_controls_keep_the_presentation_focused(self):
+        sys.path.insert(0, HERE)
+        import server
+        self.assertIn("zoom_slide_next", server.ZOOM_ACTIONS)
+        self.assertIn("zoom_slide_prev", server.ZOOM_ACTIONS)
+        nxt = server.build_command({"action": "zoom_slide_next"})
+        prev = server.build_command({"action": "zoom_slide_prev"})
+        self.assertEqual(nxt[0], "osascript")
+        self.assertEqual(prev[0], "osascript")
+        self.assertIn("key code 124", nxt[2])
+        self.assertIn("key code 123", prev[2])
+        for argv in (nxt, prev):
+            self.assertIn('process "zoom.us"', argv[2])
+            self.assertNotIn('tell application "zoom.us" to activate', argv[2])
+            self.assertIn("Keynote", argv[2])
+            self.assertIn("Microsoft PowerPoint", argv[2])
+        self.assertTrue(server.validate_button({"id": "zoom_slide_next", "label": "Next", "action": "zoom_slide_next"}))
+        self.assertTrue(server.validate_button({"id": "zoom_slide_prev", "label": "Prev", "action": "zoom_slide_prev"}))
+
+    def test_09c_teams_commands_are_fixed_shortcuts(self):
+        sys.path.insert(0, HERE)
+        import server
+        self.assertEqual(set(server.TEAMS_ACTIONS), set(server.TEAMS_MAC))
+        mute = server.build_command({"action": "teams_mute"})
+        self.assertEqual(mute[0], "osascript")
+        self.assertIn('key code 46 using {command down, shift down}', mute[2])
+        self.assertIn('process "MSTeams"', mute[2])
+        self.assertNotIn("end audio", mute[2].lower())
+        for action in server.TEAMS_ACTIONS:
+            argv = server.build_command({"action": action})
+            self.assertEqual(argv[0], "osascript", action)
+            self.assertEqual(len(argv), 3, action)
+            self.assertTrue(server.validate_button({"id": action, "label": action, "action": action}))
+        self.assertIsNone(server.validate_button({"id": "teams_leave", "label": "Leave", "action": "teams_leave"}))
+        self.assertIsNone(server.validate_button({"id": "teams_chat", "label": "Chat", "action": "teams_chat"}))
+
+    def test_09d_mac_meeting_needs_python_accessibility(self):
+        sys.path.insert(0, HERE)
+        import server
+        if not server.IS_MAC or server.DRY_RUN:
+            self.skipTest("macOS live shortcut path only")
+        if server.mac_ax_trusted():
+            self.skipTest("Python already has Accessibility")
+        ok, msg = server.run_shortcut({"id": "zoom_chat", "label": "chat", "action": "zoom_chat"})
+        self.assertFalse(ok)
+        self.assertIn("Accessibility", msg)
+        self.assertNotIn("osascript", msg.lower())
+
+    def test_10_screen_peek_button_returns_an_image(self):
+        with open(self.shortcuts, encoding="utf-8") as f:
+            original = f.read()
+        try:
+            data = json.loads(original)
+            data["buttons"].append({"id": "peek", "label": "Peek", "action": "screen_peek"})
+            with open(self.shortcuts, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            code, _, body = req("GET", self.base + "/api/shortcuts", headers=self.auth)
+            self.assertIn("peek", [b["id"] for b in json.loads(body)["buttons"]])
+            self.assertNotIn(b"screen_peek", body)
+            code, _, body = req("POST", self.base + "/api/shortcuts/peek/run", {}, headers=self.auth)
+            self.assertEqual(code, 200, body)
+            j = json.loads(body)
+            self.assertTrue(j["ok"])
+            self.assertTrue(j["image"].startswith("data:image/"), j["image"][:40])
+        finally:
+            with open(self.shortcuts, "w", encoding="utf-8") as f:
+                f.write(original)
+
+
+class ScreenPeekTests(unittest.TestCase):
+    """screen_peek with screencapture, the OS boundary, replaced by a fake."""
+
+    def peek(self, returncode, stderr="", writes=True):
+        paths = []
+
+        def fake_run(argv, **kw):
+            paths.append(argv[-1])
+            if writes:
+                with open(argv[-1], "wb") as f:
+                    f.write(b"\xff\xd8\xffJPEG")
+            return subprocess.CompletedProcess(argv, returncode, "", stderr)
+        with mock.patch.object(server, "IS_MAC", True), mock.patch.object(server, "DRY_RUN", False), \
+                mock.patch.object(server.os.path, "isdir", return_value=True), \
+                mock.patch.object(server.subprocess, "run", fake_run):
+            return server.screen_peek(), paths
+
+    def test_returns_the_image_and_keeps_no_file(self):
+        (ok, msg, image), paths = self.peek(0)
+        self.assertTrue(ok, msg)
+        self.assertEqual(image, "data:image/jpeg;base64,/9j/SlBFRw==")
+        self.assertFalse(os.path.exists(paths[0]))
+
+    def test_capture_failure_reports_without_image(self):
+        (result, paths) = self.peek(1, "could not create image from display", writes=False)
+        self.assertEqual(result, (False, "Screen Recording permission required", None))
+
+    def test_no_file_written_reports_without_image(self):
+        (result, paths) = self.peek(0, writes=False)
+        self.assertEqual(result, (False, "no image", None))
+
+    def test_other_systems_are_not_supported(self):
+        with mock.patch.object(server, "IS_MAC", False), mock.patch.object(server, "DRY_RUN", False):
+            self.assertEqual(server.screen_peek(), (False, "not supported on this computer", None))
+
+    def test_missing_screen_recording_permission_is_reported(self):
+        (result, paths) = self.peek(1, "Screen Recording permission required", writes=False)
+        self.assertEqual(result, (False, "Screen Recording permission required", None))
+
+    def test_peek_asks_the_shortpal_app_to_capture(self):
+        seen = []
+
+        def fake_run(argv, **kw):
+            seen.append(argv)
+            with open(argv[-1], "wb") as f:
+                f.write(b"\xff\xd8\xffJPEG")
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        with mock.patch.object(server, "IS_MAC", True), mock.patch.object(server, "DRY_RUN", False), \
+                mock.patch.object(server.os.path, "isdir", return_value=True), \
+                mock.patch.object(server.subprocess, "run", fake_run):
+            ok, msg, image = server.screen_peek()
+        self.assertTrue(ok, msg)
+        self.assertEqual(seen[0][:5], ["open", "-W", "-n", "/Applications/ShortPal.app", "--args"])
+        self.assertEqual(seen[0][5], "peek")
+
 
 class InitCliTests(unittest.TestCase):
-    def run_cli(self, home, args, stdin=None):
-        env = dict(os.environ, SHORTPAL_HOME=home, SHORTPAL_PORT=str(free_port()), SHORTPAL_DRY_RUN="1")
+    def run_cli(self, home, args, stdin=None, port=None):
+        env = dict(os.environ, SHORTPAL_HOME=home, SHORTPAL_PORT=str(port or free_port()), SHORTPAL_DRY_RUN="1")
         return subprocess.run([sys.executable, os.path.join(HERE, "bin", "shortpal")] + args, input=stdin,
                               capture_output=True, text=True, env=env, timeout=30)
 
@@ -705,7 +1069,7 @@ class InitCliTests(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertIn("shortpal start", p.stdout)
             for name in ("shortcuts.json", "token", "pair.html"):
-                self.assertEqual(stat.S_IMODE(os.stat(os.path.join(home, name)).st_mode), 0o600, name)
+                self.assertEqual(file_mode(os.path.join(home, name), 0o600), 0o600, name)
             with open(os.path.join(home, "token")) as f:
                 tok = f.read()
             self.assertNotIn(tok.strip(), p.stdout)
@@ -732,7 +1096,64 @@ class InitCliTests(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stderr)
             p = self.run_cli(home, ["shortcuts", "add-link", "bad", "javascript:alert(1)"])
             self.assertNotEqual(p.returncode, 0)
+            p = self.run_cli(home, ["studio", "show"])
+            self.assertEqual(p.returncode, 0, p.stderr)
+            shown = json.loads(p.stdout)
+            self.assertIn("buttons", shown)
+            self.assertNotIn(tok.strip(), p.stdout)
+            self.assertNotIn("pair_url", p.stdout)
+            payload = {
+                "config": {"title": "השלט שלי", "columns": 3, "accent": "#da3633"},
+                "buttons": shown["buttons"] + [{
+                    "id": "dana", "label": "דנה", "icon": "💬", "color": "#2ea043",
+                    "group": "Links", "size": "2x1", "action": "whatsapp", "phone": "972501234567"
+                }],
+            }
+            p = self.run_cli(home, ["studio", "apply"], stdin=json.dumps(payload, ensure_ascii=False))
+            self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+            applied = json.loads(p.stdout)
+            self.assertEqual(applied["config"]["title"], "השלט שלי")
+            self.assertEqual(applied["config"]["columns"], 3)
+            self.assertTrue(any(b["id"] == "dana" and b["action"] == "whatsapp" for b in applied["buttons"]))
+            bad = {"buttons": [{"id": "bad", "label": "Bad", "action": "open_url", "url": "javascript:alert(1)"}]}
+            p = self.run_cli(home, ["studio", "apply"], stdin=json.dumps(bad))
+            self.assertNotEqual(p.returncode, 0)
         finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_studio_apply_updates_running_server(self):
+        tmp = tempfile.mkdtemp(prefix="shortpal-studio-cli-")
+        proc = None
+        log = server_log()
+        try:
+            home = os.path.join(tmp, "h")
+            port = free_port()
+            p = self.run_cli(home, ["init", "--defaults"], port=port)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            env = dict(os.environ, SHORTPAL_HOME=home, SHORTPAL_PORT=str(port),
+                       SHORTPAL_BIND="127.0.0.1", SHORTPAL_DRY_RUN="1")
+            proc = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py")], env=env,
+                                    stdout=log, stderr=subprocess.STDOUT)
+            for _ in range(50):
+                try:
+                    req("GET", "http://127.0.0.1:%d/healthz" % port)
+                    break
+                except Exception:
+                    time.sleep(0.1)
+            p = self.run_cli(home, ["studio", "apply"], stdin=json.dumps({"config": {"title": "Live Board"}}), port=port)
+            self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+            with open(os.path.join(home, "config.json"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["title"], "Live Board")
+            with open(os.path.join(home, "token")) as f:
+                self.assertNotIn(f.read().strip(), p.stdout)
+        finally:
+            if proc:
+                proc.terminate()
+                try:
+                    proc.wait(5)
+                except Exception:
+                    proc.kill()
+            log.close()
             shutil.rmtree(tmp, ignore_errors=True)
 
 
@@ -754,8 +1175,9 @@ class StudioTests(unittest.TestCase):
             cls.lan_ip = "127.0.0.1"
         finally:
             s.close()
+        cls.log = server_log()
         cls.proc = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py")], env=env,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                    stdout=cls.log, stderr=subprocess.STDOUT)
         cls.base = "http://127.0.0.1:%d" % cls.port
         cls.lan = "http://%s:%d" % (cls.lan_ip, cls.port)
         for _ in range(50):
@@ -773,11 +1195,10 @@ class StudioTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.proc.terminate()
         try:
-            out, err = cls.proc.communicate(timeout=5)
+            cls.proc.wait(5)
         except Exception:
             cls.proc.kill()
-            out, err = "", ""
-        cls.log = err
+        cls.log.close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def admin(self, method, path, body=None, headers=None, base=None):
@@ -864,7 +1285,8 @@ class StudioTests(unittest.TestCase):
         code, h, body = req("GET", self.base + "/studio", headers={"Accept": "text/html,application/xhtml+xml"})
         self.assertEqual(code, 401)
         self.assertTrue(h.get("Content-Type", "").startswith("text/html"))
-        self.assertIn(b"open ~/.shortpal/pair.html", body)
+        self.assertIn(b"pair.html", body)
+        self.assertIn(self.home.encode(), body)
         code, _, body = req("GET", self.base + "/studio", headers={"Accept": "application/json"})
         self.assertEqual(code, 401)
         self.assertIn(b'"unauthorized"', body)
@@ -918,15 +1340,44 @@ class StudioTests(unittest.TestCase):
             pair = f.read()
         self.assertIn("next=/studio", pair)
         self.assertIn("פתח פאנל עריכה מקומי", pair)
-        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.home, "pair.html")).st_mode), 0o600)
+        self.assertIn('class="logo"', pair)
+        self.assertIn("/icon-180.png", pair)
+        self.assertEqual(file_mode(os.path.join(self.home, "pair.html"), 0o600), 0o600)
+        code, hdrs, body = req("GET", self.base + "/icon-180.png")
+        self.assertEqual(code, 200)
+        self.assertEqual(hdrs.get("Content-Type"), "image/png")
+        self.assertTrue(body.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_03b_studio_shows_home_screen_pair_code(self):
+        code, _, body = self.admin("GET", "/api/admin/pairing")
+        self.assertEqual(code, 200)
+        pair_code = json.loads(body).get("pair_code") or ""
+        self.assertRegex(pair_code, r"^[A-Z2-9]{8}$")
+        r = urllib.request.Request(self.base + "/pair-code", data=("code=" + pair_code).encode(), method="POST",
+                                   headers={"Content-Type": "application/x-www-form-urlencoded"})
+
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        try:
+            resp = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect).open(r, timeout=10)
+            code, hdrs = resp.status, dict(resp.headers)
+        except urllib.error.HTTPError as e:
+            code, hdrs = e.code, dict(e.headers)
+            e.close()
+        self.assertEqual(code, 303)
+        self.assertIn("dp_session=", hdrs.get("Set-Cookie", ""))
+        code, _, body = self.admin("GET", "/studio")
+        self.assertEqual(code, 200)
+        self.assertIn(b'id="pairCode"', body)
 
     # ---- logo
     def test_04_logo_validation(self):
         png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
         jpg = b"\xff\xd8\xff\xe0" + b"\x00" * 64
         webp = b"RIFF" + b"\x00\x00\x00\x00" + b"WEBP" + b"\x00" * 64
-        svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)<\/script></svg>'
-        html = b"<html><body><script>alert(1)<\/script></body></html>"
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+        html = b"<html><body><script>alert(1)</script></body></html>"
         for data, ext in ((png, "png"), (jpg, "jpg"), (webp, "webp")):
             code, _, body = self.admin("POST", "/api/admin/logo", None)
             r = urllib.request.Request(self.base + "/api/admin/logo", data=data, method="POST",
@@ -935,7 +1386,7 @@ class StudioTests(unittest.TestCase):
                 self.assertEqual(resp.status, 200, ext)
             p = os.path.join(self.home, "logo." + ext)
             self.assertTrue(os.path.exists(p))
-            self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
+            self.assertEqual(file_mode(p, 0o600), 0o600)
             logos = [x for x in os.listdir(self.home) if x.startswith("logo.")]
             self.assertEqual(logos, ["logo." + ext])
             code, hdrs, body = req("GET", self.base + "/api/logo", headers=self.auth)
@@ -962,7 +1413,7 @@ class StudioTests(unittest.TestCase):
         except urllib.error.HTTPError as e:
             code = e.code
             e.close()
-        except (ConnectionResetError, urllib.error.URLError):
+        except (ConnectionError, urllib.error.URLError):
             code = 413
         self.assertIn(code, (400, 413))
         code, _, _ = req("GET", self.base + "/api/logo")
@@ -1006,7 +1457,7 @@ class StudioTests(unittest.TestCase):
             self.assertEqual(code, 200)
             time.sleep(0.5)
         runs = self.dry()[before:]
-        self.assertEqual(runs[0]["argv0"], "open")
+        self.assertEqual(runs[0]["argv0"], OPEN_LINK)
         self.assertEqual(runs[0]["target"], "https://wa.me/972501234567?text=%D7%A9%D7%9C%D7%95%D7%9D%20%26%20hi")
         self.assertEqual(runs[1]["target"], "mailto:me@example.com?subject=Hello%20there")
         # invalid phone / email rejected by admin save
@@ -1028,7 +1479,7 @@ class StudioTests(unittest.TestCase):
                                                                   "columns": 3, "scale": "large", "screensaver_minutes": 1})
         self.assertEqual(code, 200, body)
         p = os.path.join(self.home, "config.json")
-        self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
+        self.assertEqual(file_mode(p, 0o600), 0o600)
         code, _, body = req("GET", self.base + "/api/config", headers=self.auth)
         cfg = json.loads(body)
         self.assertEqual((cfg["title"], cfg["columns"], cfg["scale"], cfg["screensaver_minutes"], cfg["accent"]),
@@ -1077,7 +1528,7 @@ class StudioTests(unittest.TestCase):
             new_token = f.read().strip()
         self.assertNotEqual(new_token, old_token)
         self.assertEqual(len(new_token), 64)
-        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.home, "token")).st_mode), 0o600)
+        self.assertEqual(file_mode(os.path.join(self.home, "token"), 0o600), 0o600)
         code, _, _ = req("GET", self.base + "/api/stats", headers={"Authorization": "Bearer " + old_token})
         self.assertEqual(code, 401)
         code, _, _ = req("GET", self.base + "/api/stats", headers={"Cookie": old_cookie})

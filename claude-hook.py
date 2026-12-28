@@ -2,7 +2,7 @@
 """Claude Code hook bridge for ShortPal.
 
 Usage (configured by install-claude-hooks.py, only after the user approves):
-  claude-hook.py approval   # PermissionRequest: waits for Allow/Deny on the iPhone
+  claude-hook.py approval   # PermissionRequest: waits for Allow/Deny on the phone
   claude-hook.py event      # Notification / Stop / PostToolUse / ...: non-blocking status
 
 Reads the hook JSON from stdin and talks only to http://127.0.0.1:<port> with the
@@ -15,6 +15,11 @@ from pathlib import Path
 import os
 import sys
 import urllib.request
+
+# --env NAME=VALUE arguments: how the Windows installer passes settings (no /usr/bin/env there)
+for _i, _a in enumerate(sys.argv[:-1]):
+    if _a == "--env" and sys.argv[_i + 1].startswith("SHORTPAL_"):
+        os.environ.update([sys.argv[_i + 1].split("=", 1)])
 
 # a home made before the rename to ShortPal keeps working, so paired phones stay paired
 _LEGACY_HOME = Path.home() / ".desk-panel"
@@ -44,7 +49,7 @@ def post(path, payload, timeout):
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "event"
     try:
-        raw = sys.stdin.read()
+        raw = sys.stdin.buffer.read().decode("utf-8")  # the Windows default is not UTF-8
         hook = json.loads(raw) if raw.strip() else {}
     except Exception:
         return 0
@@ -70,11 +75,11 @@ def main():
     if event == "PreToolUse":
         out = {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                       "permissionDecision": decision,
-                                      "permissionDecisionReason": "ShortPal (iPhone): " + decision}}
+                                      "permissionDecisionReason": "ShortPal (phone): " + decision}}
     else:
         d = {"behavior": decision}
         if decision == "deny":
-            d["message"] = "Denied from ShortPal on the iPhone."
+            d["message"] = "Denied from ShortPal on the phone."
         out = {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": d}}
     sys.stdout.write(json.dumps(out) + "\n")
     return 0

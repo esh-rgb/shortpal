@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShortPal — הצעת עיצוב מחודש</title>
+<style>
+:root{
+  --bg:#0b0f14; --card:#151b23; --card2:#1c242e; --line:#263140;
+  --txt:#e6edf3; --muted:#8b98a5; --green:#2ea043; --red:#da3633;
+  --amber:#d29922; --blue:#388bfd; --accent:#388bfd;
+  --s4:4px; --s8:8px; --s16:16px; --s24:24px; --s32:32px; --s40:40px; --s48:48px;
+  --glass:rgba(21,27,35,.88); --glass2:rgba(28,36,46,.92);
+  --hair:rgba(230,237,243,.14);
+  --shadow:0 16px 40px rgba(0,0,0,.45);
+  --cream:#F6F1E7; --ink:#14151A; --indigo:#5B50D6;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#07090c;color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.ltr{direction:ltr;unicode-bidi:isolate}
+.wrap{max-width:1280px;margin:0 auto;padding:var(--s24) var(--s16) var(--s48)}
+.topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s16);margin-bottom:var(--s24)}
+.kicker{color:var(--muted);font-size:13px;margin:0 0 var(--s8)}
+h1{font-size:28px;line-height:1.2;margin:0 0 var(--s8)}
+.lead{margin:0;color:#c5d0da;max-width:62ch;line-height:1.6}
+.tabs{display:flex;flex-wrap:wrap;gap:var(--s8);margin:var(--s24) 0}
+.tabs button{min-height:40px;padding:0 var(--s16);border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted)}
+.tabs button[aria-selected="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.panel{display:none}
+.panel.on{display:block}
+.note{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:var(--s16);margin-bottom:var(--s16);line-height:1.55}
+.note strong{color:#fff}
+.grid2{display:grid;grid-template-columns:minmax(280px,390px) minmax(0,1fr);gap:var(--s24);align-items:start}
+@media (max-width:900px){.grid2{grid-template-columns:1fr}}
+.stage{background:#05070a;border:1px solid var(--line);border-radius:24px;padding:var(--s24);display:flex;justify-content:center;position:sticky;top:16px}
+.phone{
+  width:375px;min-height:680px;border-radius:32px;overflow:hidden;position:relative;
+  background:var(--bg);color:var(--txt);
+  box-shadow:0 0 0 8px #11161d, 0 24px 48px rgba(0,0,0,.5);
+}
+.phone .glow{
+  pointer-events:none;position:absolute;inset:0 0 auto 0;height:280px;z-index:0;
+  background:radial-gradient(ellipse 80% 70% at 50% -10%, rgba(56,139,253,.28), rgba(56,139,253,.08) 42%, transparent 72%);
+}
+.phone > *{position:relative;z-index:1}
+.p-body{padding:calc(var(--s16) + 8px) var(--s16) var(--s32)}
+.p-head{display:flex;align-items:center;gap:var(--s8);min-height:48px;margin-bottom:var(--s16)}
+.clock{font-weight:700;font-variant-numeric:tabular-nums;direction:ltr;font-size:24px;cursor:pointer}
+.chips{display:flex;gap:var(--s8);margin-inline-start:auto}
+.chip{display:inline-flex;align-items:center;gap:var(--s8);height:40px;padding:0 var(--s8);border-radius:999px;background:rgba(21,27,35,.8);border:1px solid var(--hair);color:var(--muted);font-size:12px;font-weight:600}
+.sdot{width:8px;height:8px;border-radius:50%;background:#6e7681}
+.sdot.active{background:var(--blue)} .sdot.waiting{background:#f0b429}
+.iconbtn{width:48px;height:48px;border-radius:16px;border:1px solid var(--hair);background:rgba(21,27,35,.8);color:var(--txt);display:grid;place-items:center}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s16);grid-auto-rows:112px}
+.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s8);border-radius:16px;border:1.5px solid var(--accent);background:linear-gradient(160deg,var(--card2),var(--card));color:var(--txt);font-weight:700;min-height:48px}
+.tile .ico{font-size:32px;line-height:1}
+.tile:active{transform:scale(.96)}
+.tile.ok{border-color:var(--green)}
+.sec{margin-top:var(--s32)}
+.sec h2{font-size:15px;color:var(--muted);margin:0 0 var(--s16);font-weight:600}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:var(--s16)}
+.kpi{min-height:104px;padding:var(--s16);border-radius:16px;border:1px solid var(--line);background:linear-gradient(160deg,var(--card2),var(--card))}
+.kpi .k{font-size:11px;font-weight:800;letter-spacing:1px}
+.kpi .n{font-size:32px;font-weight:700;margin-top:var(--s8);font-variant-numeric:tabular-nums;direction:ltr;text-align:start}
+.kpi.cpu .k{color:#2dd4bf} .kpi.ram .k{color:#a78bfa} .kpi.batt .k{color:#a3e635} .kpi.disk .k{color:#fb923c}
+.feed{list-style:none;margin:0;padding:var(--s8) var(--s16);background:var(--card);border:1px solid var(--line);border-radius:16px}
+.feed li{display:flex;gap:var(--s16);padding:var(--s16) 0;border-bottom:1px solid var(--line);font-size:14px}
+.feed li:last-child{border-bottom:0}
+.feed .t{color:var(--muted);font-size:12px;direction:ltr}
+.dash-clock{font-size:56px;line-height:1;font-weight:600;direction:ltr;margin:var(--s8) 0 var(--s16)}
+.brandrow{display:flex;align-items:center;gap:var(--s8);margin-bottom:var(--s16)}
+.brandrow h1{font-size:20px;margin:0}
+.sub{color:var(--muted);font-size:12px}
+.wordmark{display:inline-flex;align-items:center;gap:8px;font-weight:800}
+.mark{width:40px;height:40px;border-radius:10px;display:block;flex:none;object-fit:cover;background:#0b0f14}
+.mark.lg{width:96px;height:96px;border-radius:22px}
+.logo-compare{display:flex;gap:var(--s16);flex-wrap:wrap;margin-top:var(--s8)}
+.logo-compare figure{margin:0;display:grid;gap:8px;justify-items:center;color:var(--muted);font-size:12px;max-width:160px;text-align:center}
+.logo-lockup{display:block;width:100%;max-width:420px;border-radius:16px;margin-top:var(--s8);background:#05070a}
+.logo-user{display:block;width:min(100%,280px);border-radius:28px;margin-top:var(--s8);background:#0b0f14}
+.size-row{display:flex;align-items:flex-end;gap:var(--s16);flex-wrap:wrap;margin-top:var(--s8)}
+.size-row figure{margin:0;display:grid;gap:8px;justify-items:center;color:var(--muted);font-size:12px}
+.size-row img{display:block;border-radius:8px;background:#0b0f14}
+.size-row .s32{width:32px;height:32px}
+.size-row .s40{width:40px;height:40px}
+.size-row .s72{width:72px;height:72px;border-radius:16px}
+.size-row .s180{width:180px;height:180px;border-radius:40px}
+.promptbox{direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.5;background:#0b0f14;border:1px solid var(--line);border-radius:12px;padding:12px;white-space:pre-wrap;margin-top:var(--s8)}
+.demo-only{margin-top:var(--s8);font-size:12px;color:var(--muted)}
+
+.sheet-back{position:absolute;inset:0;background:rgba(0,0,0,.48);z-index:4;display:none}
+.sheet-back.on{display:block}
+.sheet{
+  position:absolute;inset-inline:0;bottom:0;z-index:5;display:none;
+  padding:var(--s16) var(--s16) var(--s24);max-height:92%;overflow:auto;
+  background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border-top:1px solid var(--hair);box-shadow:var(--shadow);border-radius:24px 24px 0 0;
+}
+.sheet.on{display:block}
+.sheet h3{margin:0 0 var(--s16);font-size:17px}
+.approval{
+  background:var(--glass2);border:1px solid rgba(210,153,34,.55);border-radius:16px;padding:var(--s16);
+}
+.approval .tool{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s8);color:var(--amber);font-weight:700;font-size:14px}
+.ask{margin:var(--s8) 0 0;font-size:20px;line-height:1.3;font-weight:700}
+.quote-label{margin:var(--s16) 0 var(--s8);font-size:12px;font-weight:700;color:var(--amber);letter-spacing:.02em}
+.quote{
+  direction:ltr;text-align:left;unicode-bidi:isolate;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16px;line-height:1.45;
+  background:#0b0f14;color:#f0f6fc;border:1px solid rgba(210,153,34,.45);border-radius:8px;
+  padding:var(--s16);margin:0 0 var(--s16);white-space:pre-wrap;word-break:break-word;max-height:200px;overflow:auto;
+}
+.quote .path{display:block;color:#79b8ff;margin-bottom:var(--s8);font-size:13px}
+.risk{font-size:13px;line-height:1.45;color:#ff7b72;background:rgba(218,54,51,.14);border:1px solid rgba(218,54,51,.45);border-radius:8px;padding:var(--s8) var(--s16);margin:0 0 var(--s16)}
+.why{font-size:13px;color:var(--muted);margin:0 0 var(--s16);line-height:1.45}
+.ex{display:flex;flex-wrap:wrap;gap:var(--s8);margin:var(--s16) 0}
+.ex button{min-height:40px;padding:0 var(--s16);border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted)}
+.ex button[aria-pressed="true"]{background:var(--amber);border-color:var(--amber);color:#0b0f14;font-weight:700}
+.cmd{direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:14px;background:rgba(11,15,20,.92);border-radius:8px;padding:var(--s16);margin:var(--s16) 0;white-space:pre-wrap}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:var(--s16)}
+.btns button{min-height:64px;border:0;border-radius:16px;font-size:20px;font-weight:800;color:#fff}
+.allow{background:var(--green)} .deny{background:var(--red)}
+.term{grid-column:1/-1;background:var(--card2);border:1px solid var(--amber)!important;color:#f0b429!important;font-size:16px!important}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:var(--s16);padding:var(--s16) 0;border-bottom:1px solid var(--hair);flex-wrap:wrap}
+.opt > div:first-child{flex:1 1 160px;min-width:0}
+.opt:last-child{border-bottom:0}
+.opt .name{font-weight:600}
+.opt .hint{font-size:12px;color:var(--muted);margin-top:var(--s4);line-height:1.4}
+.install{
+  display:flex;align-items:flex-start;gap:var(--s8);margin:0 0 var(--s16);padding:var(--s16);
+  border:1px solid var(--hair);border-radius:16px;background:rgba(21,27,35,.88);
+}
+.install[hidden]{display:none}
+.install img{width:56px;height:56px;border-radius:14px;flex:none;object-fit:cover;background:#0b0f14}
+.homescreen{
+  margin-top:var(--s8);padding:var(--s16);border-radius:24px;background:#05070a;border:1px solid var(--line);
+  display:grid;justify-items:center;gap:var(--s8);max-width:180px;
+}
+.homescreen img{width:72px;height:72px;border-radius:18px;display:block;background:#0b0f14}
+.homescreen figcaption,.homescreen .label{margin:0;color:var(--muted);font-size:12px}
+.install strong{display:block;margin-bottom:4px}
+.install p{margin:0 0 var(--s8);font-size:13px;color:var(--muted);line-height:1.45}
+.install .rowbtns{margin-top:0}
+.install .btn{min-height:40px}
+.seg{display:flex;gap:var(--s4);padding:var(--s4);border-radius:16px;background:#0b0f14;border:1px solid var(--line)}
+.seg button{border:0;background:none;color:var(--muted);min-height:40px;padding:0 var(--s16);border-radius:8px;font-weight:600}
+.seg button[aria-pressed="true"]{background:var(--blue);color:#fff}
+.close{width:100%;min-height:48px;margin-top:var(--s16);border-radius:16px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-weight:600}
+.toast{position:absolute;left:50%;bottom:24px;transform:translate(-50%,16px);opacity:0;background:#1f2937;border:1px solid var(--line);padding:var(--s8) var(--s16);border-radius:999px;transition:opacity .2s,transform .2s;z-index:8;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.check{display:inline-block;width:16px;height:16px;margin-inline-start:8px;vertical-align:-2px}
+.check path{fill:none;stroke:#3fb950;stroke-width:2.4;stroke-linecap:round;stroke-dasharray:24;stroke-dashoffset:24}
+.toast.show .check path{animation:draw .35s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+.studio{
+  background:var(--bg);border:1px solid var(--line);border-radius:24px;overflow:hidden;min-height:720px;
+  display:grid;grid-template-columns:72px 240px minmax(0,1fr) 320px;
+}
+.studio.folded{grid-template-columns:72px 0 minmax(0,1fr) 320px}
+.studio.folded .spanel{overflow:hidden;padding:0;border:0}
+@media (max-width:1100px){.studio,.studio.folded{grid-template-columns:72px minmax(0,1fr);}.previewcol{display:none}}
+.rail{background:#090c10;border-inline-end:1px solid var(--line);padding:var(--s16) var(--s8);display:flex;flex-direction:column;gap:var(--s8)}
+.rail button{width:56px;height:56px;border:0;border-radius:16px;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s4);font-size:10px}
+.rail button[aria-current="page"]{background:var(--card2);color:#fff}
+.rail .fold{margin-top:auto}
+.spanel{background:#0d1218;border-inline-end:1px solid var(--line);padding:var(--s16)}
+.spanel h2{margin:0 0 var(--s16);font-size:13px;color:var(--muted);padding-inline-start:0}
+.navitem{width:100%;display:flex;align-items:center;gap:0;min-height:40px;padding:0;border:0;background:transparent;color:var(--txt);text-align:start;border-radius:8px}
+.navitem .ico{width:24px;display:grid;place-items:center;margin-inline-end:var(--s8)}
+.navitem[aria-current="true"]{background:rgba(56,139,253,.16)}
+.count{margin-inline-start:auto;color:var(--muted);font-size:12px;direction:ltr}
+.maincol{padding:var(--s24);min-width:0}
+.previewcol{padding:var(--s16);border-inline-start:1px solid var(--line);background:#090c10}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:var(--s16);margin-bottom:var(--s16)}
+.card h3{margin:0 0 var(--s16);font-size:16px}
+.item{display:grid;grid-template-columns:24px 40px minmax(0,1fr) auto;gap:var(--s8);align-items:center;background:var(--card2);border:1px solid var(--line);border-inline-start:4px solid var(--accent);border-radius:16px;padding:var(--s8);margin-bottom:var(--s8);cursor:grab}
+.item.dragging{opacity:.5}
+.item .handle{color:var(--muted);text-align:center}
+.swatches{display:flex;gap:var(--s8);flex-wrap:wrap}
+.swatch{width:32px;height:32px;border-radius:50%;border:2px solid transparent}
+.swatch.sel{border-color:#fff}
+.mini-phone{width:240px;margin:0 auto;border:8px solid #000;border-radius:24px;overflow:hidden;background:var(--bg);min-height:420px;padding:var(--s16)}
+.mini-phone .tiles{grid-auto-rows:72px;gap:var(--s8)}
+.mini-phone .tile{font-size:12px}
+.mini-phone .tile .ico{font-size:22px}
+.dirty{color:var(--amber);font-size:13px}
+.rowbtns{display:flex;gap:var(--s8);flex-wrap:wrap;margin-top:var(--s16)}
+.btn{min-height:40px;padding:0 var(--s16);border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--txt)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+.proof{font-size:13px;color:#c5d0da;margin-top:var(--s8)}
+
+.land{background:var(--cream);color:var(--ink);border-radius:24px;overflow:hidden}
+.land header{display:flex;justify-content:space-between;align-items:center;padding:var(--s24) var(--s32);border-bottom:1px solid #e6e0d4}
+.land .logo{font-weight:800;display:inline-flex;align-items:center;gap:8px}
+.land .mark{width:32px;height:32px;border-radius:8px;object-fit:cover}
+.land .hero{padding:var(--s48) var(--s32);display:grid;grid-template-columns:1.1fr .9fr;gap:var(--s32)}
+@media (max-width:900px){.land .hero{grid-template-columns:1fr}}
+.land h2{font-size:40px;line-height:1.15;margin:0 0 var(--s16)}
+.land p{line-height:1.6;color:#3c3f48}
+.pill{display:inline-flex;align-items:center;min-height:48px;padding:0 var(--s24);border-radius:999px;background:var(--ink);color:#fff;border:0;font-weight:700}
+.ghost{background:transparent;color:var(--ink);border:1px solid #d9d2c5;border-radius:999px;min-height:48px;padding:0 var(--s24)}
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s16);padding:0 var(--s32) var(--s48)}
+@media (max-width:900px){.cards3{grid-template-columns:1fr}}
+.lc{background:#fff;border:1px solid #e6e0d4;border-radius:16px;padding:var(--s24)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--indigo);margin-inline-end:8px}
+.status{display:inline-flex;align-items:center;gap:8px;background:#eef0ff;color:#2d2a6e;border-radius:999px;padding:4px 8px;font-size:12px}
+ul.clean{margin:0;padding-inline-start:1.2em;line-height:1.7}
+.q{display:grid;gap:var(--s8)}
+.q label{display:flex;gap:var(--s8);align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:var(--s16)}
+.hud{display:none}
+body.pepper .hud{
+  display:flex;align-items:center;justify-content:space-between;gap:var(--s8);
+  margin:0 0 var(--s16);padding:var(--s8) var(--s16);min-height:40px;
+  border:1px solid rgba(255,59,59,.55);background:rgba(255,59,59,.12);
+  color:#ffd6d6;font-family:ui-monospace,Menlo,monospace;font-size:12px;letter-spacing:.08em;
+}
+body.pepper .hud b{color:#fff;font-weight:700}
+body.pepper .heat{display:flex;gap:4px}
+body.pepper .heat i{width:8px;height:16px;background:#5a1a1a;display:block}
+body.pepper .heat i.on{background:#ff3b3b;box-shadow:0 0 8px rgba(255,59,59,.8)}
+body.pepper .phone{
+  --bg:#12080a; --card:#1c0d10; --card2:#2a1216; --line:#5a2428;
+  --txt:#f6ecec; --muted:#d7b4b4; --blue:#ff3b3b; --accent:#ff3b3b;
+  --glass:rgba(28,13,16,.92); --glass2:rgba(42,18,22,.94);
+  --hair:rgba(255,90,90,.28);
+  background:
+    linear-gradient(rgba(255,59,59,.04) 1px, transparent 1px) 0 0 / 100% 8px,
+    var(--bg);
+  box-shadow:0 0 0 8px #2a0c10, 0 0 32px rgba(255,59,59,.28), 0 24px 48px rgba(0,0,0,.5);
+}
+body.pepper .phone .glow{
+  background:radial-gradient(ellipse 80% 70% at 50% -10%, rgba(255,59,59,.42), rgba(255,59,59,.12) 42%, transparent 72%);
+}
+body.pepper .clock, body.pepper .dash-clock, body.pepper .kpi .n, body.pepper .kpi .k{
+  font-family:ui-monospace,Menlo,monospace;
+}
+body.pepper .chip, body.pepper .iconbtn, body.pepper .kpi, body.pepper .tile, body.pepper .approval, body.pepper .sheet{
+  border-radius:8px;
+}
+body.pepper .tile{
+  border-color:#ff3b3b !important;
+  background:linear-gradient(180deg,#2a1216,#1c0d10);
+  box-shadow:inset 0 0 0 1px rgba(255,59,59,.25), 0 0 16px rgba(255,59,59,.18);
+  clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);
+}
+body.pepper .kpi .k, body.pepper .sdot.active{color:#ff6b6b}
+body.pepper .sdot.active{background:#ff3b3b}
+body.pepper .quote{border-color:#ff3b3b;box-shadow:0 0 16px rgba(255,59,59,.2)}
+body.pepper .allow{background:#1f8a3a}
+body.pepper .deny{background:#ff3b3b;color:#12080a}
+body.pepper .studio, body.pepper .mini-phone{
+  --bg:#12080a; --card:#1c0d10; --card2:#2a1216; --line:#5a2428; --accent:#ff3b3b; --blue:#ff3b3b;
+}
+body.pepper .mini-phone .tile{border-color:#ff3b3b !important}
+body.pepper .navitem[aria-current="true"]{background:rgba(255,59,59,.2)}
+body.pepper .rail button[aria-current="page"]{background:#2a1216;color:#fff}
+body.pepper .btn.primary, body.pepper .seg button[aria-pressed="true"]{background:#ff3b3b;border-color:#ff3b3b;color:#12080a}
+body.pepper .phone .mark .phone-stroke, body.pepper .studio .mark .phone-stroke, body.pepper .logo-compare .mark .phone-stroke{stroke:#ff3b3b}
+body.pepper .phone .mark .bar-blue, body.pepper .studio .mark .bar-blue, body.pepper .logo-compare .mark .bar-blue{fill:#ff3b3b}
+body.pepper .phone .mark .chili, body.pepper .studio .mark .chili, body.pepper .logo-compare .mark .chili{filter:drop-shadow(0 0 4px #ff3b3b)}
+.pepper-toggle[aria-pressed="true"]{background:#ff3b3b;border-color:#ff3b3b;color:#12080a;font-weight:700}
+@media (prefers-reduced-motion:reduce){
+  .toast,.tile,.check path{transition:none;animation:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <p class="kicker">ShortPal 1.3.0 · הצעה לפני קוד</p>
+      <h1>עיצוב מחודש לשלט בטלפון ול־Studio</h1>
+      <p class="lead">זו הצעת HTML חיה, לא שינוי במוצר. אפשר ללחוץ, לגרור, להחליף צבע ולפתוח שכבות. אחרי שנחליט, נעביר רק את מה שאושר לקוד.</p>
+    </div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="remote">שלט בטלפון</button>
+    <button role="tab" aria-selected="false" data-tab="dash">לוח נתונים</button>
+    <button role="tab" aria-selected="false" data-tab="studio">Studio בדסקטופ</button>
+    <button role="tab" aria-selected="false" data-tab="land">דף נחיתה</button>
+    <button role="tab" aria-selected="false" data-tab="rules">כללים ושאלות</button>
+  </div>
+
+  <section class="panel on" id="remote">
+    <div class="note">רשת 8, זכוכית רק על שכבות פירוט, ואור רך ממסך המחשב מאחורי התוכן. הצבעים, הגופן והתוכן נשארו של ShortPal. לחצו על כפתור, על הגדרות, או על «הדמיית אישור».</div>
+    <div class="grid2">
+      <div class="stage">
+        <div class="phone" id="phoneRemote">
+          <div class="glow" aria-hidden="true"></div>
+          <div class="p-body">
+            <div class="hud" aria-hidden="true"><span>PEPPER MODE</span><b>HEAT</b><span class="heat"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></div>
+            <div class="install" id="installCard">
+              <img src="logo/pepper-logo.png" alt="לוגו ShortPal">
+              <div>
+                <strong>שמור את השלט במסך הבית</strong>
+                <p id="installHint">באייפון: שיתוף ← הוסף למסך הבית. הסמל במסך הבית יהיה הלוגו של ShortPal.</p>
+                <div class="rowbtns">
+                  <button class="btn primary" type="button" id="installNow">שמור כ־PWA</button>
+                  <button class="btn" type="button" id="installLater">אחר כך</button>
+                </div>
+              </div>
+            </div>
+            <div class="p-head">
+              <img class="mark" src="logo/pepper-logo.png" alt="">
+              <div class="clock pepper-clock" id="pepperClock">11:44</div>
+              <div class="chips">
+                <span class="chip"><span class="sdot waiting"></span> ממתין</span>
+                <button class="chip" type="button">CPU 18%</button>
+              </div>
+              <button class="iconbtn" type="button" id="openSettings" aria-label="הגדרות תצוגה"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+            </div>
+            <div class="tiles" id="remoteTiles"></div>
+            <div class="sec">
+              <h2>מחשב</h2>
+              <div class="kpis">
+                <div class="kpi cpu"><div class="k">CPU</div><div class="n">18%</div></div>
+                <div class="kpi ram"><div class="k">RAM</div><div class="n">61%</div></div>
+                <div class="kpi batt"><div class="k">סוללה</div><div class="n">84%</div></div>
+                <div class="kpi disk"><div class="k">דיסק פנוי</div><div class="n">212</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="sheet-back" id="backRemote"></div>
+          <div class="sheet" id="approveSheet">
+            <div class="approval">
+              <div class="tool"><span id="approveTool">Bash</span><span class="ltr">48 שנ׳</span></div>
+              <p class="ask" id="approveAsk">Claude מבקש להריץ פקודה במחשב</p>
+              <div class="quote-label">הציטוט המדויק של מה שירוץ</div>
+              <blockquote class="quote" id="approveQuote"></blockquote>
+              <div class="risk" id="approveRisk" hidden></div>
+              <p class="why" id="approveWhy"></p>
+              <div class="btns">
+                <button class="deny" type="button" data-decide="נדחה">דחה ✕</button>
+                <button class="allow" type="button" data-decide="אושר">אשר ✓</button>
+                <button class="term" type="button" data-decide="הועבר לטרמינל">המשך בטרמינל</button>
+              </div>
+            </div>
+          </div>
+          <div class="sheet" id="settingsSheet">
+            <h3>הגדרות תצוגה</h3>
+            <div class="opt"><div><div class="name">פריסה</div><div class="hint">שלט: הכפתורים על כל המסך.</div></div>
+              <div class="seg"><button type="button" aria-pressed="true">שלט</button><button type="button" aria-pressed="false">לוח נתונים</button></div></div>
+            <div class="opt"><div><div class="name">שומר מסך OLED</div><div class="hint">רקע שחור מלא עם שעון עמום.</div></div><button class="btn" type="button">הפעל עכשיו</button></div>
+            <div class="opt"><div><div class="name">שמור כ־PWA</div><div class="hint" id="settingsInstallHint">מוסיף את השלט למסך הבית עם הלוגו של ShortPal. באייפון זה דרך כפתור השיתוף.</div></div><button class="btn" type="button" id="settingsInstall">שמור</button></div>
+            <div class="opt"><div><div class="name">פתח Studio במחשב</div><div class="hint">הסטודיו נשאר רק על המחשב. הלחיצה מבקשת מהמחשב לפתוח אותו אצלו, לא בטלפון.</div></div><button class="btn" type="button" id="openStudioPc">פתח במחשב</button></div>
+            <button class="close" type="button" id="closeSettings">סגור</button>
+          </div>
+          <div class="toast" id="toastRemote" role="status"></div>
+        </div>
+      </div>
+      <div>
+        <div class="note"><strong>מה השתנה בשלט.</strong> שוליים 16, מרווח בין כפתורים 16, שבבים בגובה 40 עם מרווח פנימי 8. כפתור ההגדרות 48×48. אזורי הנתונים קיבלו אוויר של 32 בין קבוצות.</div>
+        <div class="note"><strong>זכוכית.</strong> גיליון האישור וההגדרות צפים מעל הרקע. האטימות הועלתה ל־88–92% כדי שפקודה צפופה תישאר קריאה.</div>
+        <div class="note"><strong>אור.</strong> זוהר כחול רך יורד ממסך המחשב בראש המסך. הטקסט יושב מעל הזוהר, לא בתוכו.</div>
+        <div class="note"><strong>אישור של Claude.</strong> הכותרת אומרת מה הפעולה. מתחתיה ציטוט מדויק של הפקודה, הנתיב או תוכן הקובץ. בלי ניסוח מחדש. דגל רגיש כמו <span class="ltr">dangerouslyDisableSandbox</span> מופיע באדום מעל הכפתורים.</div>
+        <div class="ex" role="group" aria-label="סוג בקשת אישור">
+          <button type="button" data-approve="bash" aria-pressed="true">פקודה</button>
+          <button type="button" data-approve="write" aria-pressed="false">כתיבת קובץ</button>
+          <button type="button" data-approve="edit" aria-pressed="false">עריכת קובץ</button>
+        </div>
+        <button class="btn primary" type="button" id="simApprove">הדמיית אישור</button>
+        <div class="note"><strong>מצב פלפל.</strong> נשאר חבוי מאחורי 5 לחיצות על השעון, בלי מתג בהגדרות. היום המחווה מחליפה רק את הכחול ל־3 שניות. בהצעה היא מעבירה את כל השלט למצב אדום קבוע בסגנון HUD. לחיצה נוספת של 5 מחזירה את המצב הרגיל.</div>
+        <div class="note"><strong>הלוגו שנבחר.</strong> בכל המסכים ובמאגר זה הלוגו הסופי: מסך מחשב, טלפון עם כפתורי קיצור, חיבור אלחוטי ופלפל. השוליים הלבנים הוחלפו ברקע הכהה של המוצר.</div>
+        <div class="note"><strong>Studio מהטלפון.</strong> היום Studio נפתח רק על המחשב, וזה נשאר כך. בהגדרות של הטלפון יש כפתור «פתח Studio במחשב». הלחיצה שולחת בקשה מאומתת, והמחשב פותח את העורך אצלו. הטלפון לא מקבל גישה לעריכת כפתורים.</div>
+        <div class="note"><strong>שמירה כ־PWA.</strong> השלט כבר יכול להישמר במסך הבית, אבל זה מוסתר בתפריט הדפדפן. בהצעה יש כרטיס אחרי הכניסה, וגם שורה בהגדרות. באנדרואיד הכפתור פותח את חלון ההתקנה. באייפון מופיעות הוראות: שיתוף ← הוסף למסך הבית. אם השלט כבר רץ ממסך הבית, הכרטיס לא מופיע. הסמל במסך הבית הוא הלוגו של ShortPal: מסך, טלפון ופלפל. באייפון זה <span class="ltr">apple-touch-icon</span>, ובאנדרואיד אייקוני המניפסט. לוגו מותאם מ־Studio נשאר בתוך השלט אחרי הצימוד, כי מערכת ההפעלה מושכת את אייקון ההתקנה בלי מפתח הגישה.</div>
+        <div class="ex" role="group" aria-label="סוג טלפון להדמיית PWA">
+          <button type="button" data-phone="ios" aria-pressed="true">אייפון</button>
+          <button type="button" data-phone="android" aria-pressed="false">אנדרואיד</button>
+        </div>
+        <figure class="homescreen">
+          <img src="logo/pepper-logo.png" alt="אייקון ShortPal במסך הבית">
+          <div class="label">ShortPal</div>
+          <figcaption>כך זה נראה במסך הבית</figcaption>
+        </figure>
+        <img class="logo-user" src="logo/pepper-logo.png" alt="לוגו ShortPal: מסך, טלפון עם קיצורים ופלפל">
+        <div class="size-row">
+          <figure><img class="s32" src="logo/pepper-logo.png" alt=""><figcaption>32</figcaption></figure>
+          <figure><img class="s40" src="logo/pepper-logo.png" alt=""><figcaption>40</figcaption></figure>
+          <figure><img class="s72" src="logo/pepper-logo.png" alt=""><figcaption>72</figcaption></figure>
+          <figure><img class="s180" src="logo/pepper-logo.png" alt=""><figcaption>180</figcaption></figure>
+        </div>
+        <div class="logo-compare">
+          <figure>
+            <svg class="mark lg" viewBox="0 0 180 180" aria-hidden="true"><rect width="180" height="180" rx="40" fill="#0b0f14"/><rect x="34" y="22" width="112" height="136" rx="18" fill="#151b23" stroke="#388bfd" stroke-width="6"/><rect x="50" y="48" width="80" height="12" rx="6" fill="#2ea043"/><rect x="50" y="74" width="56" height="12" rx="6" fill="#388bfd"/><circle cx="70" cy="122" r="12" fill="#2ea043"/><circle cx="110" cy="122" r="12" fill="#da3633"/></svg>
+            <figcaption>הלוגו הקודם</figcaption>
+          </figure>
+          <figure>
+            <img class="mark lg" src="logo/pepper-logo.png" alt="הלוגו החדש">
+            <figcaption>הלוגו החדש</figcaption>
+          </figure>
+        </div>
+        <button class="btn pepper-toggle" type="button" id="pepperBtn" aria-pressed="false">הדגמה בהצעה: מצב פלפל</button>
+        <p class="demo-only">הכפתור הזה קיים רק בהצעה, כדי לראות את המצב בלי חמש לחיצות. במוצר אין מתג כזה.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="dash">
+    <div class="note">אותו תוכן, סדר אחר: קודם שעון ומצב Claude, אחר כך מדדים, אחר כך הכפתורים. זו פריסת «לוח נתונים» שכבר קיימת במוצר.</div>
+    <div class="stage">
+      <div class="phone">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="p-body">
+          <div class="hud" aria-hidden="true"><span>PEPPER MODE</span><b>HEAT</b><span class="heat"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></div>
+          <div class="brandrow">
+            <img class="mark" src="logo/pepper-logo.png" alt="">
+            <div><h1>ShortPal</h1><div class="sub">המחשב של אשל</div></div>
+          </div>
+          <div class="dash-clock pepper-clock" id="pepperClockDash">11:44</div>
+          <div class="chips" style="margin:0 0 16px"><span class="chip"><span class="sdot active"></span> Claude פעיל</span></div>
+          <div class="kpis">
+            <div class="kpi cpu"><div class="k">CPU</div><div class="n">18%</div></div>
+            <div class="kpi ram"><div class="k">RAM</div><div class="n">61%</div></div>
+            <div class="kpi batt"><div class="k">סוללה</div><div class="n">84%</div></div>
+            <div class="kpi disk"><div class="k">דיסק פנוי</div><div class="n">212 GB</div></div>
+          </div>
+          <div class="sec"><h2>לוח כפתורים</h2><div class="tiles" id="dashTiles"></div></div>
+          <div class="sec"><h2>פעילות אחרונה</h2>
+            <ul class="feed">
+              <li><span class="t">11:42</span><span>בקשת הרשאה · git status</span></li>
+              <li><span class="t">11:40</span><span>Claude סיים תור</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="studio">
+    <div class="note">ב־Studio אין היום סרגל צד. בהצעה יש מסילת אייקונים + לוח שנפתח, כי העורך ארוך. כל פריט עובד: הסינון משנה את הרשימה, המונים מתעדכנים, והמסילה מקפלת את הלוח. גרירת כפתור משנה סדר, וצבע ההדגשה מתעדכן מיד בתצוגת הטלפון.</div>
+    <div class="studio" id="studioApp">
+      <nav class="rail" aria-label="מסילת Studio">
+        <button type="button" data-rail="buttons" aria-current="page">▦<span>כפתורים</span></button>
+        <button type="button" data-rail="brand">◐<span>מיתוג</span></button>
+        <button type="button" data-rail="layout">▣<span>פריסה</span></button>
+        <button type="button" data-rail="pair">◉<span>צימוד</span></button>
+        <button type="button" class="fold" id="foldRail" aria-pressed="false">⇤<span>קיפול</span></button>
+      </nav>
+      <aside class="spanel" id="sidePanel">
+        <h2 id="sideTitle">כפתורים</h2>
+        <div id="sideButtons">
+          <button class="navitem" type="button" data-filter="all" aria-current="true"><span class="ico">•</span>הכול<span class="count" id="cAll">10</span></button>
+          <button class="navitem" type="button" data-filter="Apps"><span class="ico">•</span>Apps<span class="count" id="cApps">6</span></button>
+          <button class="navitem" type="button" data-filter="Links"><span class="ico">•</span>Links<span class="count" id="cLinks">4</span></button>
+        </div>
+        <div id="sideBrand" hidden>
+          <p class="proof">בחרו צבע. התצוגה בטלפון מתעדכנת מיד.</p>
+        </div>
+        <div id="sideLayout" hidden>
+          <p class="proof">עמודות וגודל נשארים בהגדרות הראשיות. כאן רק ניווט.</p>
+        </div>
+        <div id="sidePair" hidden>
+          <p class="proof">קוד QR נשאר מקומי. אין להציג מפתח בהצעה הזו.</p>
+        </div>
+      </aside>
+      <div class="maincol">
+        <div class="card" id="viewButtons">
+          <h3>לוח כפתורים</h3>
+          <div id="studioList"></div>
+          <p class="proof" id="dragProof">גררו שורה כדי לשנות סדר. הסדר בתצוגת הטלפון יתעדכן.</p>
+          <div class="rowbtns"><button class="btn primary" type="button" id="saveStudio">שמור כפתורים</button><span class="dirty" id="dirty"></span></div>
+        </div>
+        <div class="card" id="viewBrand" hidden>
+          <h3>מיתוג</h3>
+          <p>לוגו ברירת המחדל</p>
+          <div class="wordmark">
+            <img class="mark lg" src="logo/pepper-logo.png" alt="">
+            ShortPal
+          </div>
+          <p class="proof">לוגו ברירת המחדל: מסך, טלפון עם קיצורים ופלפל. העלאת לוגו מותאם נשארת כמו היום.</p>
+          <p>צבע הדגשה</p>
+          <div class="swatches" id="swatches"></div>
+        </div>
+        <div class="card" id="viewLayout" hidden>
+          <h3>פריסת רשת ותצוגה</h3>
+          <p>עמודות: 2 · גודל: רגיל · שומר מסך: כבוי</p>
+        </div>
+        <div class="card" id="viewPair" hidden>
+          <h3>צימוד הטלפון</h3>
+          <p>סרקו עם מצלמת הטלפון באותה רשת Wi-Fi. הקוד מכיל את מפתח הגישה.</p>
+        </div>
+      </div>
+      <div class="previewcol">
+        <h3 style="margin:0 0 16px;font-size:16px">תצוגה מקדימה</h3>
+        <div class="mini-phone"><div class="tiles" id="previewTiles"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="land">
+    <div class="note">ערכת ה־SaaS הבהירה לא מתאימה לשלט הכהה ליד המחשב. היא כן מתאימה לדף הנחיתה הציבורי: הרבה אוויר, פעולה ראשית אחת, סטטוס כנקודה או גלולה.</div>
+    <div class="land">
+      <header>
+        <div class="logo">
+          <img class="mark" src="logo/pepper-logo.png" alt="">
+          ShortPal
+        </div>
+        <button class="pill" type="button">הורדה בטוחה</button>
+      </header>
+      <div class="hero">
+        <div>
+          <div class="status"><span class="dot"></span>רץ אצלכם, לא בענן</div>
+          <h2>הטלפון מאשר. המחשב נשאר אצלכם.</h2>
+          <p>ShortPal הוא פאנל מקומי. הטלפון נפתח בדפדפן בלי אפליקציה. השליטה עצמה נשארת על המחשב, עם מפתח צימוד, בלי חשבון ובלי שרת חיצוני.</p>
+          <p><button class="pill" type="button">הורידו מ־GitHub</button> <button class="ghost" type="button">איך זה עובד</button></p>
+        </div>
+        <div class="lc">
+          <strong>מה אי אפשר לפתוח כאתר ציבורי</strong>
+          <p>אישורי Claude Code, פתיחת אפליקציות ונתוני המחשב חייבים לרוץ על המחשב שלכם. דף נחיתה יכול להסביר ולהוריד. הוא לא יכול להיות השלט עצמו.</p>
+        </div>
+      </div>
+      <div class="cards3">
+        <div class="lc"><span class="dot"></span><strong>בלי אפליקציה בטלפון</strong><p>סורקים QR, והפאנל נפתח ב־Safari או Chrome.</p></div>
+        <div class="lc"><span class="dot"></span><strong>התקנה במחשב</strong><p>Python 3.9+, בלי תלויות חיצוניות. אחר כך pair ו־start.</p></div>
+        <div class="lc"><span class="dot"></span><strong>קוד פתוח</strong><p>המאגר ציבורי. חסרה עדיין גרסת Release עם סכום ביקורת.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="rules">
+    <div class="note"><strong>רלוונטי עכשיו.</strong> רשת 8 לשלט ול־Studio. זכוכית לאישור ולהגדרות. אור סביבתי למסך הכהה. תנועה מדודה. אינטראקציה אמיתית ב־Studio. ציטוט מדויק בבקשת האישור. מצב פלפל אדום בסגנון גיימרים, חבוי מאחורי 5 לחיצות. פלפל קטן בלוגו.</div>
+    <div class="note"><strong>לא רלוונטי כמו שזה כתוב.</strong> יישור כותרות סרגל צד — ב־Studio אין סרגל היום. «כל פריט בסרגל עובד» — אין תפריט כזה במוצר הנוכחי. מצב SaaS בהיר — לא לשלט ולא ל־Studio הכהים.</div>
+    <div class="note"><strong>מה שלא היה בבקשה.</strong> מסך הנעילה עדיין אומר iPhone ו־~/.shortpal. ברירת המחדל באנגלית. אין Release ואין Pages. ענף main מאחורי improvements, וה־CI של main נכשל על Python 3.9. התעבורה ברשת הביתית היא HTTP. דף נחיתה ואתר אישי הם שלב נפרד אחרי העיצוב.</div>
+    <div class="q">
+      <div class="note"><strong>שאלות לפני PR</strong></div>
+      <label><input type="radio" name="theme" value="dark" checked> להשאיר את השלט ו־Studio כהים, ואת דף הנחיתה בהיר</label>
+      <label><input type="radio" name="theme" value="light"> להפוך גם את Studio לבהיר</label>
+      <label><input type="checkbox" id="wantRail" checked> להוסיף ל־Studio מסילת צד עובדת</label>
+      <label><input type="checkbox" id="wantDrag" checked> גרירה לסידור כפתורים, עם כפתורי למעלה/למטה כגיבוי</label>
+      <label><input type="checkbox" id="wantLand" checked> אחר כך דף נחיתה + הורדה בטוחה, בלי לארח את השלט בענן</label>
+      <label><input type="checkbox" id="wantPepperHidden" checked> מצב פלפל נשאר חבוי מאחורי 5 לחיצות, בלי מתג בהגדרות</label>
+      <label><input type="checkbox" id="wantPepperLogo" checked> הלוגו הסופי עם המסך, הטלפון, הקיצורים והפלפל בכל המסכים ובמאגר</label>
+      <label><input type="checkbox" id="wantStudioFromPhone" checked> מהגדרות הטלפון: בקשה לפתוח Studio על המחשב</label>
+      <label><input type="checkbox" id="wantPwa" checked> הצעה בטלפון לשמור את השלט כ־PWA במסך הבית</label>
+      <label><input type="checkbox" id="wantPwaLogo" checked> אייקון ה־PWA במסך הבית הוא הלוגו של ShortPal</label>
+    </div>
+  </section>
+</div>
+<script>
+(function(){
+  var buttons = [
+    {id:'claude', label:'Claude', icon:'✳️', group:'Apps'},
+    {id:'mail', label:'Mail', icon:'✉️', group:'Apps'},
+    {id:'cal', label:'Calendar', icon:'📅', group:'Apps'},
+    {id:'notes', label:'Notes', icon:'📝', group:'Apps'},
+    {id:'term', label:'Terminal', icon:'⌨️', group:'Apps'},
+    {id:'finder', label:'Finder', icon:'📁', group:'Apps'},
+    {id:'cweb', label:'Claude Web', icon:'✳️', group:'Links'},
+    {id:'gmail', label:'Gmail', icon:'📧', group:'Links'},
+    {id:'gcal', label:'Google Calendar', icon:'📆', group:'Links'},
+    {id:'gh', label:'GitHub', icon:'🐙', group:'Links'}
+  ];
+  var filter = 'all';
+  var accent = '#388bfd';
+  var colors = ['#388bfd','#2ea043','#d29922','#a78bfa','#fb923c'];
+
+  function $(id){ return document.getElementById(id); }
+  function tiles(el, list){
+    el.innerHTML = list.map(function(b){
+      return '<button class="tile" type="button" data-id="'+b.id+'" style="border-color:'+accent+'"><span class="ico">'+b.icon+'</span><span>'+b.label+'</span></button>';
+    }).join('');
+  }
+  function toast(msg){
+    var t = $('toastRemote');
+    t.innerHTML = msg + ' <svg class="check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5 6.2 12 13 4"/></svg>';
+    t.classList.add('show');
+    setTimeout(function(){ t.classList.remove('show'); }, 1400);
+  }
+  function visible(){
+    return buttons.filter(function(b){ return filter==='all' || b.group===filter; });
+  }
+  function renderStudio(){
+    var list = visible();
+    $('studioList').innerHTML = list.map(function(b,i){
+      return '<div class="item" draggable="true" data-id="'+b.id+'"><span class="handle">⋮⋮</span><span>'+b.icon+'</span><div><strong>'+b.label+'</strong><div class="sub">'+b.group+'</div></div><span class="count">'+(i+1)+'</span></div>';
+    }).join('');
+    $('cAll').textContent = buttons.length;
+    $('cApps').textContent = buttons.filter(function(b){return b.group==='Apps';}).length;
+    $('cLinks').textContent = buttons.filter(function(b){return b.group==='Links';}).length;
+    tiles($('previewTiles'), visible().slice(0,6));
+    tiles($('remoteTiles'), buttons.slice(0,6));
+    tiles($('dashTiles'), buttons.slice(0,4));
+    document.documentElement.style.setProperty('--accent', accent);
+  }
+
+  document.querySelectorAll('.tabs button').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.tabs button').forEach(function(b){ b.setAttribute('aria-selected','false'); });
+      btn.setAttribute('aria-selected','true');
+      document.querySelectorAll('.panel').forEach(function(p){ p.classList.remove('on'); });
+      $(btn.dataset.tab).classList.add('on');
+    });
+  });
+
+  $('openSettings').onclick = function(){ $('backRemote').classList.add('on'); $('settingsSheet').classList.add('on'); };
+  $('closeSettings').onclick = $('backRemote').onclick = function(){
+    $('backRemote').classList.remove('on'); $('settingsSheet').classList.remove('on'); $('approveSheet').classList.remove('on');
+  };
+  var phoneKind = 'ios';
+  function setPhoneKind(kind){
+    phoneKind = kind;
+    document.querySelectorAll('[data-phone]').forEach(function(b){
+      b.setAttribute('aria-pressed', b.dataset.phone === kind ? 'true' : 'false');
+    });
+    var ios = kind === 'ios';
+    $('installHint').textContent = ios
+      ? 'באייפון: שיתוף ← הוסף למסך הבית. הסמל במסך הבית יהיה הלוגו של ShortPal.'
+      : 'באנדרואיד הכפתור פותח את חלון ההתקנה של Chrome. הסמל במסך הבית יהיה הלוגו של ShortPal.';
+    $('settingsInstallHint').textContent = ios
+      ? 'מוסיף את השלט למסך הבית עם הלוגו של ShortPal. באייפון זה דרך כפתור השיתוף.'
+      : 'מוסיף את השלט למסך הבית עם הלוגו של ShortPal, דרך חלון ההתקנה של Chrome.';
+    $('installNow').textContent = ios ? 'איך שומרים' : 'שמור כ־PWA';
+  }
+  document.querySelectorAll('[data-phone]').forEach(function(btn){
+    btn.addEventListener('click', function(){ setPhoneKind(btn.dataset.phone); });
+  });
+  function hideInstall(){ $('installCard').hidden = true; }
+  $('installLater').onclick = hideInstall;
+  $('installNow').onclick = function(){
+    if (phoneKind === 'ios') toast('שיתוף ← הוסף למסך הבית');
+    else { hideInstall(); toast('השלט נשמר עם הלוגו'); }
+  };
+  $('settingsInstall').onclick = function(){
+    $('closeSettings').click();
+    $('installCard').hidden = false;
+    if (phoneKind === 'android') toast('חלון ההתקנה נפתח');
+    else toast('שיתוף ← הוסף למסך הבית');
+  };
+  $('openStudioPc').onclick = function(){
+    $('closeSettings').click();
+    toast('Studio נפתח במחשב');
+  };
+  setPhoneKind('ios');
+  var approvals = {
+    bash: {
+      tool: 'Bash',
+      ask: 'Claude מבקש להריץ פקודה במחשב',
+      quote: 'rm -rf ./dist && npm run build',
+      risk: 'הפקודה מוחקת את התיקייה dist ואז בונה מחדש.',
+      why: 'תיאור של Claude: clean build'
+    },
+    write: {
+      tool: 'Write',
+      ask: 'Claude מבקש לכתוב קובץ במחשב',
+      quote: '',
+      path: '~/.ssh/config',
+      body: 'Host *\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null',
+      risk: 'הכתיבה משנה הגדרות SSH ומכבה בדיקת מפתח מארח.',
+      why: 'הנתיב לבד לא מספיק. צריך לראות את תוכן הקובץ.'
+    },
+    edit: {
+      tool: 'Edit',
+      ask: 'Claude מבקש לערוך קובץ במחשב',
+      quote: '',
+      path: 'server.py',
+      body: '- ALLOW_ALL = False\n+ ALLOW_ALL = True',
+      risk: 'העריכה משנה דגל הרשאה בקוד.',
+      why: 'מוצג בדיוק מה יימחק ומה ייכתב במקומו.'
+    }
+  };
+  var approveKind = 'bash';
+  function renderApproval(){
+    var a = approvals[approveKind];
+    $('approveTool').textContent = a.tool;
+    $('approveAsk').textContent = a.ask;
+    var q = $('approveQuote');
+    q.textContent = '';
+    if (a.path){
+      var p = document.createElement('span');
+      p.className = 'path';
+      p.textContent = a.path;
+      q.appendChild(p);
+      q.appendChild(document.createTextNode(a.body));
+    } else {
+      q.textContent = a.quote;
+    }
+    $('approveRisk').hidden = !a.risk;
+    $('approveRisk').textContent = a.risk || '';
+    $('approveWhy').textContent = a.why || '';
+  }
+  document.querySelectorAll('[data-approve]').forEach(function(btn){
+    btn.onclick = function(){
+      approveKind = btn.dataset.approve;
+      document.querySelectorAll('[data-approve]').forEach(function(b){ b.setAttribute('aria-pressed', b===btn ? 'true' : 'false'); });
+      renderApproval();
+      $('backRemote').classList.add('on'); $('approveSheet').classList.add('on');
+    };
+  });
+  renderApproval();
+  $('simApprove').onclick = function(){ renderApproval(); $('backRemote').classList.add('on'); $('approveSheet').classList.add('on'); };
+  document.querySelectorAll('[data-decide]').forEach(function(btn){
+    btn.onclick = function(){
+      $('approveSheet').classList.remove('on'); $('backRemote').classList.remove('on');
+      toast(btn.dataset.decide);
+    };
+  });
+  document.addEventListener('click', function(e){
+    var tile = e.target.closest('.tile');
+    if(!tile) return;
+    tile.classList.add('ok');
+    toast(tile.textContent.trim() + ' · בוצע');
+    setTimeout(function(){ tile.classList.remove('ok'); }, 700);
+  });
+
+  function showRail(name){
+    ['buttons','brand','layout','pair'].forEach(function(n){
+      var cap = n.charAt(0).toUpperCase()+n.slice(1);
+      $('view'+cap).hidden = n!==name;
+      var side = $('side'+cap);
+      if(side) side.hidden = n!==name;
+    });
+    $('sideTitle').textContent = {buttons:'כפתורים', brand:'מיתוג', layout:'פריסה', pair:'צימוד'}[name];
+    document.querySelectorAll('.rail button[data-rail]').forEach(function(b){
+      if(b.dataset.rail===name) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
+    });
+  }
+  document.querySelectorAll('.rail button[data-rail]').forEach(function(b){
+    b.onclick = function(){ showRail(b.dataset.rail); };
+  });
+  $('foldRail').onclick = function(){
+    var app = $('studioApp');
+    var folded = app.classList.toggle('folded');
+    $('foldRail').setAttribute('aria-pressed', folded ? 'true' : 'false');
+  };
+  document.querySelectorAll('[data-filter]').forEach(function(b){
+    b.onclick = function(){
+      filter = b.dataset.filter;
+      document.querySelectorAll('[data-filter]').forEach(function(x){
+        if(x===b) x.setAttribute('aria-current','true'); else x.removeAttribute('aria-current');
+      });
+      renderStudio();
+    };
+  });
+  $('swatches').innerHTML = colors.map(function(c){
+    return '<button class="swatch'+(c===accent?' sel':'')+'" type="button" data-color="'+c+'" style="background:'+c+'" aria-label="'+c+'"></button>';
+  }).join('');
+  $('swatches').onclick = function(e){
+    var s = e.target.closest('[data-color]'); if(!s) return;
+    accent = s.dataset.color;
+    document.querySelectorAll('.swatch').forEach(function(x){ x.classList.toggle('sel', x===s); });
+    renderStudio();
+    $('dirty').textContent = 'צבע ההדגשה עודכן בתצוגה';
+  };
+
+  var dragId = null;
+  $('studioList').addEventListener('dragstart', function(e){
+    var item = e.target.closest('.item'); if(!item) return;
+    dragId = item.dataset.id; item.classList.add('dragging');
+  });
+  $('studioList').addEventListener('dragend', function(e){
+    var item = e.target.closest('.item'); if(item) item.classList.remove('dragging');
+  });
+  $('studioList').addEventListener('dragover', function(e){ e.preventDefault(); });
+  $('studioList').addEventListener('drop', function(e){
+    e.preventDefault();
+    var item = e.target.closest('.item'); if(!item || !dragId) return;
+    var from = buttons.findIndex(function(b){ return b.id===dragId; });
+    var to = buttons.findIndex(function(b){ return b.id===item.dataset.id; });
+    if(from<0 || to<0 || from===to) return;
+    var moved = buttons.splice(from,1)[0];
+    buttons.splice(to,0,moved);
+    renderStudio();
+    $('dragProof').textContent = '«'+moved.label+'» עבר למקום '+(to+1)+'. התצוגה בטלפון עודכנה.';
+    $('dirty').textContent = 'יש שינוי סדר שלא נשמר במוצר האמיתי';
+  });
+  $('saveStudio').onclick = function(){ $('dirty').textContent = 'בהצעה: נשמר מקומית. במוצר זה ייכנס ל־PR.'; };
+
+  function setPepper(on){
+    document.body.classList.toggle('pepper', on);
+    $('pepperBtn').setAttribute('aria-pressed', on ? 'true' : 'false');
+    $('pepperBtn').textContent = on ? 'הדגמה בהצעה: כבה מצב פלפל' : 'הדגמה בהצעה: מצב פלפל';
+    if (on) toast('PEPPER MODE');
+  }
+  $('pepperBtn').onclick = function(){ setPepper(!document.body.classList.contains('pepper')); };
+  var pepperTaps = [];
+  function onPepperTap(){
+    var now = Date.now();
+    pepperTaps = pepperTaps.filter(function(t){ return now - t < 2000; });
+    pepperTaps.push(now);
+    if (pepperTaps.length < 5) return;
+    pepperTaps = [];
+    setPepper(!document.body.classList.contains('pepper'));
+  }
+  $('pepperClock').addEventListener('click', onPepperTap);
+  $('pepperClockDash').addEventListener('click', onPepperTap);
+
+  renderStudio();
+})();
+</script>
+</body>
+</html>

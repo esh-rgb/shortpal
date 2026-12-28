@@ -15,15 +15,18 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <title>ShortPal</title>
 <style>
-:root{--bg:#0b0f14;--card:#151b23;--card2:#1c242e;--line:#263140;--txt:#e6edf3;--muted:#8b98a5;--green:#2ea043;--red:#da3633;--amber:#d29922;--blue:#388bfd}
+:root{--bg:#0b0f14;--card:#151b23;--card2:#1c242e;--line:#263140;--txt:#e6edf3;--muted:#8b98a5;--green:#2ea043;--red:#da3633;--amber:#d29922;--blue:#388bfd;
+  --glass:rgba(21,27,35,.9);--glass2:rgba(28,36,46,.92);--topbar:rgba(11,15,20,.82);--hair:rgba(230,237,243,.14);--glow:rgba(56,139,253,.26);--glow2:rgba(56,139,253,.07)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 24px)}
-header.top{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px)}
+/* soft light from the computer screen, behind the content */
+body::before{content:"";position:fixed;left:0;right:0;top:0;height:320px;z-index:-1;pointer-events:none;background:radial-gradient(ellipse 80% 70% at 50% -10%,var(--glow),var(--glow2) 42%,transparent 72%)}
+header.top{display:flex;align-items:center;gap:8px;margin-bottom:16px}
 h1{font-size:20px;margin:0}
 .clock .time{font-weight:700;font-variant-numeric:tabular-nums;direction:ltr;text-align:start;white-space:nowrap}
 html[dir="rtl"] .clock .time,html[dir="rtl"] .hostline{text-align:right}
 .clock .date,.clock .csub{color:var(--muted);font-size:14px;margin-top:4px}
-.chip{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted);font-family:inherit;font-size:12px;font-weight:600;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 8px;border-radius:999px;background:var(--glass);border:1px solid var(--hair);color:var(--muted);font-family:inherit;font-size:12px;font-weight:600;white-space:nowrap}
 .chip .cl{color:var(--txt)}
 .sdot{width:8px;height:8px;border-radius:50%;background:#6e7681;flex:none}
 .sdot.active{background:var(--blue)}
@@ -34,9 +37,17 @@ html[dir="rtl"] .clock .time,html[dir="rtl"] .hostline{text-align:right}
 .mini::after{content:"";position:absolute;inset:-5px 0}
 .mini:active,.seg button:active,.iconbtn:active{filter:brightness(1.35)}
 .mini.stale{color:#f0b429;border-color:rgba(210,153,34,.45)}
-body.mode-remote header.top{position:sticky;top:0;z-index:20;background:var(--bg);margin:calc(-1 * env(safe-area-inset-top) - 12px) -14px 12px;padding:calc(env(safe-area-inset-top) + 12px) 14px 10px}
-body.mode-remote .brand,body.mode-remote .clock .date,body.mode-remote .clock .csub,body.mode-remote .chip .cl,body.mode-remote #boardSec>h2{display:none}
-body.mode-remote .clock .time{font-size:22px}
+body.mode-remote header.top{position:sticky;top:0;z-index:20;background:var(--topbar);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);margin:calc(-1 * env(safe-area-inset-top) - 16px) -16px 8px;padding:calc(env(safe-area-inset-top) + 16px) 16px 8px}
+body.mode-remote .brand,body.mode-remote .clock{flex:none}
+body.mode-remote header.top{gap:4px}
+body.mode-remote header.top .mini{display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:38px;font-size:11px;padding:0 8px}
+body.mode-remote header.top .hright{gap:4px}
+body.mode-remote header.top .iconbtn{flex:none}
+body.mode-remote #claudeState{position:absolute;width:1px;height:1px;clip-path:inset(50%)}
+body.mode-remote #claudeChip{position:relative;flex:none;width:24px;justify-content:center;padding:0;gap:0}
+body.mode-remote .brand h1,body.mode-remote .brand .sub,body.mode-remote .clock .date,body.mode-remote .clock .csub,body.mode-remote .chip .cl,body.mode-remote #boardSec>h2{display:none}
+body.mode-remote .brand img{width:32px;height:32px;border-radius:8px}
+body.mode-remote .clock .time{font-size:24px}
 body.mode-dash header.top{flex-wrap:wrap}
 body.mode-dash .brand{order:1}
 body.mode-dash .hright{order:2}
@@ -49,34 +60,42 @@ main{display:flex;flex-direction:column}
 #activitySec{order:3}
 body.mode-dash #statsSec{order:1}
 body.mode-dash #boardSec{order:2}
-body.mode-remote #statsSec{margin-top:26px;border-top:1px solid var(--line);scroll-margin-top:calc(env(safe-area-inset-top) + 64px)}
-body.mode-remote .tiles{grid-auto-rows:calc(var(--row,104px) * 1.25);gap:14px}
+body.mode-remote #statsSec{margin-top:32px;scroll-margin-top:calc(env(safe-area-inset-top) + 72px)}
+body.mode-remote .tiles{grid-auto-rows:calc(var(--row,104px) * 1.25)}
 body.mode-remote .tile{font-size:17px}
 body.mode-remote .tile .ico{font-size:44px}
-h2{font-size:15px;color:var(--muted);font-weight:600;margin:18px 2px 8px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+button:focus-visible{outline:3px solid #79b8ff;outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+h2{font-size:15px;color:var(--muted);font-weight:600;margin:32px 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
 #approvals:empty{display:none}
-#approvals{position:fixed;left:0;right:0;bottom:0;z-index:45;max-height:78vh;overflow:auto;padding:12px 14px calc(env(safe-area-inset-bottom) + 14px);background:rgba(11,15,20,.94);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:2px solid var(--amber);box-shadow:0 -10px 30px rgba(0,0,0,.6)}
-.approval{background:var(--card);border:1.5px solid var(--amber);border-radius:18px;padding:14px;margin-bottom:10px}
+#approvals>.approval{max-width:640px;margin-inline:auto}
+#approvals{position:fixed;left:0;right:0;bottom:0;z-index:45;max-height:86vh;overflow:auto;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px);background:var(--glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:24px 24px 0 0;border-top:1px solid var(--hair);box-shadow:0 -16px 40px rgba(0,0,0,.6)}
+.approval{background:var(--glass2);border:1px solid rgba(210,153,34,.55);border-radius:16px;padding:16px;margin-bottom:16px}
 .approval:last-child{margin-bottom:0}
-.approval .tool{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--amber);font-weight:700}
-.approval .cmd{direction:ltr;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;background:#0b0f14;border-radius:10px;padding:10px;margin:10px 0;white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto}
-.approval .detail{direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--muted);white-space:pre-wrap;word-break:break-all;max-height:120px;overflow:auto;margin-bottom:8px}
+.approval .tool{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;font-size:14px;color:var(--amber);font-weight:700}
+.approval .ask{font-size:20px;line-height:1.3;font-weight:700;margin-top:8px}
+.approval .qlabel{font-size:12px;font-weight:700;color:var(--amber);margin:16px 0 8px}
+.approval .cmd{direction:ltr;text-align:left;unicode-bidi:isolate;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16px;line-height:1.45;background:#0b0f14;color:#f0f6fc;border:1px solid rgba(210,153,34,.45);border-radius:8px;padding:16px;margin-bottom:8px;white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto}
+.approval .detail{direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--muted);background:#0b0f14;border:1px solid var(--line);border-radius:8px;padding:8px 16px;white-space:pre-wrap;word-break:break-all;max-height:160px;overflow:auto;margin-bottom:8px}
+.approval .detail.danger{color:#ff7b72;font-size:14px;font-weight:700;border-color:rgba(218,54,51,.45)}
+.approval .risk{font-size:13px;line-height:1.45;color:#ff7b72;background:rgba(218,54,51,.14);border:1px solid rgba(218,54,51,.45);border-radius:8px;padding:8px 16px;margin-bottom:8px}
 .approval .meta{font-size:12px;color:var(--muted);direction:ltr;text-align:left;margin-bottom:8px}
 .approval .trunc{font-size:13px;color:#f0b429;background:rgba(210,153,34,.14);border:1px solid rgba(210,153,34,.45);border-radius:10px;padding:8px 10px;margin:0 0 10px;line-height:1.45}
+.approval .more{font-size:13px;color:#f0b429;margin:0 0 10px}
 .bar{height:6px;background:var(--card2);border-radius:3px;overflow:hidden;margin:6px 0 12px}
 .bar>i{display:block;height:100%;background:var(--amber);transition:width .5s linear}
-.btns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.btns button{font-size:22px;font-weight:800;border:0;border-radius:16px;padding:20px 0;color:#fff;min-height:68px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.btns button{font:inherit;font-size:20px;font-weight:800;border:0;border-radius:16px;padding:16px 0;color:#fff;min-height:64px}
 .btns .allow{background:var(--green)}
 .btns .deny{background:var(--red)}
 .btns .term{background:var(--card2);border:1px solid var(--amber);color:#f0b429;font-size:17px;padding:16px 8px}
 .btns button:active{opacity:.7}
 .btns button[disabled]{opacity:.4}
 .empty{color:var(--muted);text-align:center;padding:14px;font-size:14px}
-.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 @media (min-width:600px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.kpi{--c:var(--blue);position:relative;overflow:hidden;min-height:104px;padding:12px;border-radius:18px;border:1px solid var(--line);background:linear-gradient(160deg,var(--card2),var(--card))}
+.kpi{--c:var(--blue);position:relative;overflow:hidden;min-height:104px;padding:16px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(160deg,var(--card2),var(--card))}
 .kpi.cpu{--c:#2dd4bf}
 .kpi.ram{--c:#a78bfa}
 .kpi.batt{--c:#a3e635}
@@ -101,10 +120,12 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:18px 2px 8px}
 .feed .t{color:var(--muted);font-size:12px;white-space:nowrap;direction:ltr}
 .feed .k{font-size:11px;color:#79b8ff;white-space:nowrap}
 .feed .x{flex:1;word-break:break-word}
-.board{display:flex;flex-direction:column;gap:10px}
-.board .grp{font-size:12px;color:var(--muted);margin:4px 2px 0;font-weight:600}
-.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
-.tile{--accent:var(--blue);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:0;height:100%;padding:12px 8px;border-radius:20px;border:1.5px solid var(--accent);background:linear-gradient(160deg,var(--card2),var(--card));color:var(--txt);font-family:inherit;font-size:16px;font-weight:700;box-shadow:0 0 0 1px rgba(0,0,0,.2),0 6px 18px rgba(0,0,0,.35),0 0 14px -4px var(--accent);transition:transform .08s ease,box-shadow .12s ease,filter .12s ease;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer}
+.board{display:flex;flex-direction:column;gap:16px}
+.board .grp{font-size:13px;color:var(--muted);margin:8px 0 -8px;font-weight:600}
+.board .grp:first-child{margin-top:0}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+body.cols-3 .tiles,body.cols-4 .tiles{gap:8px}
+.tile{--accent:var(--blue);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:0;height:100%;padding:8px;border-radius:16px;border:1.5px solid var(--accent);background:linear-gradient(160deg,var(--card2),var(--card));color:var(--txt);font-family:inherit;font-size:16px;font-weight:700;box-shadow:0 0 0 1px rgba(0,0,0,.2),0 8px 16px rgba(0,0,0,.35),0 0 16px -8px var(--accent);transition:transform .08s ease,box-shadow .12s ease,filter .12s ease;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer}
 .tile .ico{font-size:34px;line-height:1}
 .tile .lbl{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile:active,.tile.pressed{transform:translateY(3px) scale(.96);box-shadow:0 0 0 1px rgba(0,0,0,.2),0 2px 6px rgba(0,0,0,.35),0 0 22px -2px var(--accent);filter:brightness(1.15)}
@@ -115,15 +136,27 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:18px 2px 8px}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.ok{border-color:var(--green)}
 #toast.err{border-color:var(--red)}
+#toast .check{width:16px;height:16px;margin-inline-start:8px;vertical-align:-2px}
+#toast .check path{fill:none;stroke:#3fb950;stroke-width:2.4;stroke-linecap:round;stroke-dasharray:24;stroke-dashoffset:24;animation:draw .35s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.install{display:flex;align-items:flex-start;gap:16px;margin-bottom:16px;padding:16px;border:1px solid var(--hair);border-radius:16px;background:var(--glass)}
+.install[hidden]{display:none}
+.install img{width:56px;height:56px;border-radius:14px;flex:none}
+.install strong{display:block;margin-bottom:4px}
+.install p{margin:0 0 8px;font-size:13px;color:var(--muted);line-height:1.45}
+.install .row{display:flex;gap:8px;flex-wrap:wrap}
+.install button{font:inherit;font-size:14px;font-weight:600;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--txt)}
+.install button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+.hud{display:none}
 #clock{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .brand{display:flex;align-items:center;gap:10px;min-width:0}
 .brand img{width:36px;height:36px;border-radius:10px;object-fit:cover;background:#0b0f14}
 .brand .sub{font-size:12px;color:var(--muted);margin-top:1px}
 .hright{display:flex;align-items:center;gap:8px;margin-inline-start:auto;min-width:0}
-.iconbtn{background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:12px;width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;flex:none}
+.iconbtn{background:var(--glass);border:1px solid var(--hair);color:var(--txt);border-radius:16px;width:48px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;flex:none}
 .iconbtn svg{width:20px;height:20px}
-.seg{display:flex;gap:3px;padding:3px;border-radius:12px;background:var(--card2);border:1px solid var(--line);flex:none}
-.seg button{border:0;background:none;color:var(--muted);font:inherit;font-size:14px;font-weight:600;min-height:44px;padding:0 14px;border-radius:9px}
+.seg{display:flex;gap:4px;padding:4px;border-radius:16px;background:var(--bg);border:1px solid var(--line);flex:none}
+.seg button{border:0;background:none;color:var(--muted);font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:0 16px;border-radius:8px}
 .seg button[aria-pressed="true"]{background:var(--blue);color:#fff}
 .tiles{grid-auto-flow:dense;grid-auto-rows:var(--row,104px)}
 body.cols-2 .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -142,9 +175,10 @@ body.mode-remote.scale-large .tile .ico{font-size:52px}
 .grp{grid-column:1 / -1}
 #drawer{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:none}
 #drawer.open{display:block}
-#drawer .panel{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px)}
-#drawer h3{margin:0 0 12px;font-size:17px}
-.opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+#drawer .panel{max-width:640px;margin:0 auto;max-height:92vh;overflow:auto;position:absolute;left:0;right:0;bottom:0;background:var(--glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid var(--hair);box-shadow:0 -16px 40px rgba(0,0,0,.45);border-radius:24px 24px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 24px)}
+#drawer h3{margin:0 0 8px;font-size:17px}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--hair)}
+.opt[hidden]{display:none}
 .opt:last-child{border-bottom:0}
 .opt .name{font-weight:600}
 .opt .note{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.4}
@@ -154,7 +188,15 @@ body.mode-remote.scale-large .tile .ico{font-size:52px}
 .switch.on{background:var(--green)}
 .switch.on::after{transform:translateX(20px)}
 html[dir="rtl"] .switch.on::after{transform:translateX(-20px)}
-.opt button.act{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:10px 14px;font:inherit;font-weight:600}
+.opt button.act{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:8px;min-height:44px;padding:0 16px;font:inherit;font-weight:600;flex:none}
+#peek{position:fixed;inset:0;z-index:44;background:#000;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 8px) 10px calc(env(safe-area-inset-bottom) + 10px)}
+#peek[hidden]{display:none}
+.peekbar{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.peekbar h3{flex:1;margin:0;font-size:17px}
+.peekbar .act{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:10px 14px;min-height:44px;font:inherit;font-weight:600}
+.peekbar .act:disabled{opacity:.5}
+.peekimg{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center}
+#peekImg{max-width:100%;max-height:100%;object-fit:contain}
 #dim{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:55;transition:opacity .3s}
 body.saver #dim{opacity:.45}
 #saver{position:fixed;inset:0;background:#000;z-index:80;display:none;align-items:center;justify-content:center;touch-action:none}
@@ -166,11 +208,27 @@ body.saver #dim{opacity:.45}
 #saverDot.active{background:#1d3a5f}
 #saverDot.waiting{background:#5a4614}
 #saverHint{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 26px);left:0;right:0;text-align:center;color:#222;font-size:12px}
+/* pepper mode: hidden behind five taps on the clock */
+body.pepper{--bg:#12080a;--card:#1c0d10;--card2:#2a1216;--line:#5a2428;--txt:#f6ecec;--muted:#d7b4b4;--blue:#ff3b3b;--glass:rgba(28,13,16,.92);--glass2:rgba(42,18,22,.94);--topbar:rgba(18,8,10,.86);--hair:rgba(255,90,90,.28);--glow:rgba(255,59,59,.42);--glow2:rgba(255,59,59,.12)}
+body.pepper .hud{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;margin-bottom:16px;padding:8px 16px;border:1px solid rgba(255,59,59,.55);background:rgba(255,59,59,.12);color:#ffd6d6;font-family:ui-monospace,Menlo,monospace;font-size:12px;letter-spacing:.08em;direction:ltr}
+.heat{display:flex;gap:4px}
+.heat i{display:block;width:8px;height:16px;background:#5a1a1a}
+.heat i.on{background:#ff3b3b;box-shadow:0 0 8px rgba(255,59,59,.8)}
+body.pepper .clock .time,body.pepper .kpi .n,body.pepper .kpi .k{font-family:ui-monospace,Menlo,monospace}
+body.pepper .chip,body.pepper .iconbtn,body.pepper .kpi,body.pepper .card,body.pepper .approval,body.pepper .install{border-radius:8px}
+body.pepper .tile{border-color:#ff3b3b;border-radius:0;background:linear-gradient(180deg,#2a1216,#1c0d10);box-shadow:inset 0 0 0 1px rgba(255,59,59,.25),0 0 16px rgba(255,59,59,.18);clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+body.pepper .tile.ok{border-color:var(--green)}
+body.pepper .tile.err{border-color:var(--red)}
+body.pepper .kpi .k{color:#ff6b6b}
+body.pepper .sdot.active{background:#ff3b3b}
+body.pepper .btns .deny{background:#ff3b3b;color:#12080a}
+body.pepper .seg button[aria-pressed="true"],body.pepper .install button.primary{color:#12080a}
+@media (prefers-reduced-motion:reduce){.tile,#toast{transition:none}#toast .check path{animation:none;stroke-dashoffset:0}}
 </style>
 </head>
 <body class="cols-2 scale-normal mode-remote">
 <header class="top">
-  <div class="brand"><img id="logo" alt="" hidden><div><h1 id="title">ShortPal</h1><div class="sub" id="subtitle" hidden></div></div></div>
+  <div class="brand"><img id="logo" src="/icon-180.png" alt=""><div><h1 id="title">ShortPal</h1><div class="sub" id="subtitle" hidden></div></div></div>
   <div class="clock"><div class="time" id="clock">--:--</div><div class="date" id="date"></div><div class="csub" id="claudeSub"></div></div>
   <div class="hright">
     <span class="chip" id="claudeChip"><span class="sdot idle" id="claudeDot"></span><span class="cl">Claude</span><span id="claudeState">—</span></span>
@@ -178,6 +236,19 @@ body.saver #dim{opacity:.45}
     <button class="iconbtn" id="settingsBtn" data-i18n-aria="displaySettings" aria-label="Display settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
   </div>
 </header>
+
+<div class="hud" aria-hidden="true"><span>PEPPER MODE</span><b>HEAT</b><span class="heat"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></div>
+<div class="install" id="installCard" hidden>
+  <img src="/icon-180.png" alt="">
+  <div>
+    <strong data-i18n="installTitle">Keep the remote on your Home Screen</strong>
+    <p id="installHint"></p>
+    <div class="row">
+      <button type="button" class="primary" id="installNow" data-i18n="installNow">Add to Home Screen</button>
+      <button type="button" id="installLater" data-i18n="installLater">Later</button>
+    </div>
+  </div>
+</div>
 
 <main>
 <section id="boardSec">
@@ -206,18 +277,31 @@ body.saver #dim{opacity:.45}
 </section>
 </main>
 <section id="approvals"></section>
+<div class="sr" id="srAlert" role="alert"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <div id="drawer" aria-hidden="true">
-  <div class="panel">
-    <h3 data-i18n="displaySettings">Display settings</h3>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <h3 id="drawerTitle" data-i18n="displaySettings">Display settings</h3>
     <div class="opt"><div><div class="name" data-i18n="layout">Layout</div><div class="note" data-i18n="layoutNote">Remote: buttons fill the screen. Dashboard: clock and stats on top.</div></div>
       <div class="seg" role="group" data-i18n-aria="layout" aria-label="Layout"><button type="button" id="modeRemote" data-i18n="modeRemote" aria-pressed="true">Remote</button><button type="button" id="modeDash" data-i18n="modeDash" aria-pressed="false">Dashboard</button></div></div>
+    <div class="opt" id="fullOpt" hidden><div><div class="name" data-i18n="fullScreen">Full screen</div><div class="note" data-i18n="fullNote">Hides the browser bars</div></div><button class="switch" id="fullSwitch" role="switch" aria-checked="false" data-i18n-aria="fullScreen" aria-label="Full screen"></button></div>
     <div class="opt"><div><div class="name" data-i18n="keepAwake">Keep screen awake</div><div class="note" id="wakeNote" data-i18n="wakeDefault">Prevents the screen from sleeping while the panel is open</div></div><button class="switch" id="wakeSwitch" role="switch" aria-checked="false" data-i18n-aria="keepAwake" aria-label="Keep screen awake"></button></div>
     <div class="opt"><div><div class="name" data-i18n="oledSaver">OLED screensaver</div><div class="note" id="saverNote" data-i18n="oledNote">True-black background with a dim, slowly drifting clock</div></div><button class="act" id="saverNow" data-i18n="startNow">Start now</button></div>
     <div class="opt"><div><div class="name" data-i18n="ecoMode">Internal power saver</div><div class="note" data-i18n="ecoNote">Dims the display and updates stats every 15 seconds</div></div><button class="switch" id="ecoSwitch" role="switch" aria-checked="false" data-i18n-aria="ecoMode" aria-label="Internal power saver"></button></div>
+    <div class="opt" id="installOpt" hidden><div><div class="name" data-i18n="installNow">Add to Home Screen</div><div class="note" data-i18n="installNote">Opens like an app, with the ShortPal icon</div></div><button type="button" class="act" id="installShow" data-i18n="installShow">Show how</button></div>
+    <div class="opt"><div><div class="name" data-i18n="openStudio">Open Studio on the computer</div><div class="note" data-i18n="openStudioNote">Studio stays on this computer. The phone only asks it to open.</div></div><button type="button" class="act" id="openStudio" data-i18n="openStudioBtn">Open</button></div>
+    <div class="opt"><div><div class="name" data-i18n="refreshPanel">Refresh panel</div><div class="note" data-i18n="refreshPanelNote">Reloads the page so new buttons and screen changes appear</div></div><button type="button" class="act" id="refreshNow" data-i18n="refresh">Refresh</button></div>
     <div class="opt"><button class="act" id="drawerClose" style="width:100%" data-i18n="close">Close</button></div>
   </div>
+</div>
+<div id="peek" role="dialog" aria-modal="true" aria-labelledby="peekTitle" hidden>
+  <div class="peekbar">
+    <h3 id="peekTitle"><span data-i18n="peekTitle">Computer screen</span> <span id="peekTime"></span></h3>
+    <button type="button" class="act" id="peekRefresh" data-i18n="refresh">Refresh</button>
+    <button type="button" class="act" id="peekClose" data-i18n="close">Close</button>
+  </div>
+  <div class="peekimg"><img id="peekImg" alt=""></div>
 </div>
 <div id="dim"></div>
 <div id="saver" aria-hidden="true">
@@ -235,6 +319,8 @@ body.saver #dim{opacity:.45}
     connecting:'מתחבר…', disconnected:'מנותק',
     displaySettings:'הגדרות תצוגה', buttonBoard:'לוח כפתורים', loadingButtons:'טוען כפתורים…',
     keepAwake:'השאר מסך דולק', wakeDefault:'מונע מהמסך להיכבות כל עוד הפאנל פתוח',
+    fullScreen:'מסך מלא', fullNote:'מסתיר את סרגלי הדפדפן',
+    wakeInsecure:'דפדפנים מאפשרים זאת רק ב-HTTPS, והפאנל עובד ב-HTTP ברשת המקומית. אפשר להאריך את זמן כיבוי המסך בהגדרות הטלפון',
     wakeUnsupported:'הדפדפן הזה לא תומך בהשארת מסך דולק', wakeActive:'המסך יישאר דולק כל עוד הפאנל פתוח',
     wakeReleased:'ההחזקה הופסקה זמנית; תחזור כשהפאנל פתוח',
     wakeBlocked:'לא ניתן להשאיר את המסך דולק. ייתכן שמצב חיסכון בסוללה פעיל או שהדפדפן חסם',
@@ -248,14 +334,30 @@ body.saver #dim{opacity:.45}
     onAc:'מחובר לחשמל', noBattery:'אין סוללה', ofTotal:'מתוך ',
     approvalTitle:'Claude Code מבקש אישור · ', noDetails:'(ללא פירוט)',
     truncatedWarn:'הבקשה ארוכה מדי להצגה מלאה. אפשר לאשר אותה רק בטרמינל.',
+    scrollMore:'↕ יש עוד טקסט. גלול בתיבה כדי לקרוא הכול לפני האישור.',
     deny:'דחה ✕', allow:'אשר ✓', continueTerminal:'המשך בטרמינל', secUnit:' שנ׳',
     pendingSuffix:' ממתינים · ', lastEvent:'אירוע אחרון ', noClaudeEvents:'עוד לא התקבלו אירועים מ-Claude Code',
     noButtons:'אין כפתורים. אפשר להוסיף ב-Studio על המחשב',
-    done:' · בוצע ✓', tooFast:'לאט לאט', failed:' · נכשל', noConn:'אין חיבור למחשב'
+    done:' · בוצע ✓', tooFast:'לאט לאט', failed:' · נכשל', noConn:'אין חיבור למחשב',
+    needAccess:'צריך לאשר Accessibility ל-Python בהגדרות המערכת',
+    needScreen:'צריך לאשר Screen Recording ל-ShortPal בהגדרות המערכת',
+    peekTitle:'מסך המחשב', refresh:'רענן', peekLoading:'טוען…',
+    refreshPanel:'רענון הפאנל', refreshPanelNote:'טוען מחדש את הדף כדי שיופיעו כפתורים ושינויי מסך חדשים',
+    openStudio:'פתיחת Studio במחשב', openStudioNote:'Studio נשאר על המחשב. הטלפון רק מבקש לפתוח אותו.', openStudioBtn:'פתח',
+    studioOpened:'Studio נפתח במחשב', studioOpenFailed:'לא ניתן לפתוח את Studio במחשב',
+    installTitle:'שמרו את השלט במסך הבית', installNow:'הוספה למסך הבית', installLater:'אחר כך', installShow:'הצג',
+    installNote:'נפתח כמו אפליקציה, עם הסמל של ShortPal',
+    installIos:'באייפון: כפתור השיתוף, ואז ״הוסף למסך הבית״. בפתיחה הראשונה צריך את קוד הצימוד שמופיע בדף הצימוד במחשב.',
+    installAndroid:'בתפריט הדפדפן (⋮) בוחרים ״הוספה למסך הבית״.',
+    qlabel:'הציטוט המדויק של מה שירוץ', riskSandbox:'שימו לב: הבקשה מבטלת הגנה. ',
+    askBash:'Claude מבקש להריץ פקודה במחשב', askWrite:'Claude מבקש לכתוב קובץ במחשב', askEdit:'Claude מבקש לערוך קובץ במחשב',
+    askRead:'Claude מבקש לקרוא קובץ במחשב', askWeb:'Claude מבקש לגשת לרשת', askTool:'Claude מבקש להפעיל כלי במחשב'
   } : {
     connecting:'Connecting…', disconnected:'Disconnected',
     displaySettings:'Display settings', buttonBoard:'Button board', loadingButtons:'Loading buttons…',
     keepAwake:'Keep screen awake', wakeDefault:'Prevents the screen from sleeping while the panel is open',
+    fullScreen:'Full screen', fullNote:'Hides the browser bars',
+    wakeInsecure:'Browsers allow this only over HTTPS, and the panel uses HTTP on your network. Set a longer screen timeout in the phone settings instead',
     wakeUnsupported:'This browser does not support keeping the screen awake', wakeActive:'Screen will stay awake while the panel is open',
     wakeReleased:'Wake lock paused; it will resume when the panel is open',
     wakeBlocked:'Could not keep screen awake. Low Power Mode or the browser may have blocked it',
@@ -269,20 +371,35 @@ body.saver #dim{opacity:.45}
     onAc:'AC power', noBattery:'No battery', ofTotal:'of ',
     approvalTitle:'Claude Code permission · ', noDetails:'(no details)',
     truncatedWarn:'This request is too long to display in full. Approve it in the terminal instead.',
+    scrollMore:'↕ There is more. Scroll inside the box to read everything before you allow.',
     deny:'Deny ✕', allow:'Allow ✓', continueTerminal:'Continue in terminal', secUnit:'s',
     pendingSuffix:' pending · ', lastEvent:'Last event ', noClaudeEvents:'No Claude Code events yet',
     noButtons:'No buttons. Add some in Studio on your computer',
-    done:' · Done ✓', tooFast:'Slow down', failed:' · Failed', noConn:'No connection to computer'
+    done:' · Done ✓', tooFast:'Slow down', failed:' · Failed', noConn:'No connection to computer',
+    needAccess:'Allow Accessibility for Python in System Settings',
+    needScreen:'Allow Screen Recording for ShortPal in System Settings',
+    peekTitle:'Computer screen', refresh:'Refresh', peekLoading:'Loading…',
+    refreshPanel:'Refresh panel', refreshPanelNote:'Reloads the page so new buttons and screen changes appear',
+    openStudio:'Open Studio on the computer', openStudioNote:'Studio stays on this computer. The phone only asks it to open.', openStudioBtn:'Open',
+    studioOpened:'Studio opened on the computer', studioOpenFailed:'Could not open Studio on the computer',
+    installTitle:'Keep the remote on your Home Screen', installNow:'Add to Home Screen', installLater:'Later', installShow:'Show how',
+    installNote:'Opens like an app, with the ShortPal icon',
+    installIos:'On iPhone: tap Share, then "Add to Home Screen". The first time, enter the pairing code shown on the computer pairing page.',
+    installAndroid:'In the browser menu (⋮) choose "Add to Home screen".',
+    qlabel:'Exactly what will run', riskSandbox:'Careful: this request turns off a protection. ',
+    askBash:'Claude wants to run a command', askWrite:'Claude wants to write a file', askEdit:'Claude wants to edit a file',
+    askRead:'Claude wants to read a file', askWeb:'Claude wants to reach the web', askTool:'Claude wants to use a tool'
   };
+  var ASK = {Bash:'askBash', Write:'askWrite', Edit:'askEdit', MultiEdit:'askEdit', NotebookEdit:'askEdit', Read:'askRead', WebFetch:'askWeb', WebSearch:'askWeb'};
   function tr(k){ return I18N[k] || k; }
   Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function(n){ n.textContent = tr(n.dataset.i18n); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-aria]'), function(n){ n.setAttribute('aria-label', tr(n.dataset.i18nAria)); });
   $('mini').title = tr('showStats');
   var state = null, skew = 0, busy = {};
-  var STATE_LBL = IS_HE ? {active:'פעיל', waiting:'ממתין לאישור', idle:'לא פעיל'} : {active:'Active', waiting:'Waiting for approval', idle:'Idle'};
-  var KIND_LBL = IS_HE ? {approval_request:'בקשת אישור', decision_allow:'אושר', decision_deny:'נדחה', decision_terminal:'הועבר לטרמינל', timeout:'פג זמן',
+  var STATE_LBL = IS_HE ? {active:'פעיל', waiting:'ממתין', idle:'לא פעיל'} : {active:'Active', waiting:'Waiting', idle:'Idle'};
+  var KIND_LBL = IS_HE ? {approval_request:'בקשת אישור', decision_allow:'אושר', decision_deny:'נדחה', decision_terminal:'הועבר לטרמינל', timeout:'פג זמן', cancelled:'בוטל',
     Notification:'התראה', Stop:'סיום', PostToolUse:'כלי', PreToolUse:'כלי', UserPromptSubmit:'בקשה',
-    SessionStart:'סשן', SessionEnd:'סשן', PermissionRequest:'אישור'} : {approval_request:'Approval', decision_allow:'Allowed', decision_deny:'Denied', decision_terminal:'Terminal', timeout:'Timed out',
+    SessionStart:'סשן', SessionEnd:'סשן', PermissionRequest:'אישור'} : {approval_request:'Approval', decision_allow:'Allowed', decision_deny:'Denied', decision_terminal:'Terminal', timeout:'Timed out', cancelled:'Cancelled',
     Notification:'Notice', Stop:'Done', PostToolUse:'Tool', PreToolUse:'Tool', UserPromptSubmit:'Prompt',
     SessionStart:'Session', SessionEnd:'Session', PermissionRequest:'Approval'};
   var BATT_LBL = IS_HE ? {charging:'בטעינה', discharging:'על סוללה', charged:'טעונה', 'finishing charge':'מסיימת טעינה',
@@ -337,7 +454,7 @@ body.saver #dim{opacity:.45}
     setRing('cpuRing', cpu);
     if (cpu != null){ cpuHist.push(cpu); if (cpuHist.length > HIST) cpuHist.shift(); drawSpark(); }
     setNum('ram', ram == null ? '—' : ram, ram == null ? '' : '%');
-    $('ramSub').textContent = s.ram ? gb(s.ram.used) + ' / ' + gb(s.ram.total) : '';
+    $('ramSub').textContent = s.ram ? '\u2066' + gb(s.ram.used) + ' / ' + gb(s.ram.total) + '\u2069' : '';
     setRing('ramRing', ram);
     if (s.battery){
       setNum('batt', s.battery.percent, '%');
@@ -348,7 +465,7 @@ body.saver #dim{opacity:.45}
       setNum('disk', Math.round(s.disk.free / 1073741824), 'GB');
       $('diskSub').textContent = tr('ofTotal') + gb(s.disk.total);
     }
-    $('host').textContent = [s.host, s.uptime_seconds == null ? '' : tr('upFor') + ' ' + fmtDur(s.uptime_seconds)].filter(Boolean).join(' · ');
+    $('host').textContent = [s.host, s.uptime_seconds == null ? '' : tr('upFor') + ' \u2066' + fmtDur(s.uptime_seconds) + '\u2069'].filter(Boolean).join(' · ');
     miniText = 'CPU ' + (cpu == null ? '—' : cpu + '%') + ' · RAM ' + (ram == null ? '—' : ram + '%');
     tickFresh();
   }
@@ -383,8 +500,12 @@ body.saver #dim{opacity:.45}
         top.appendChild(el('span', '', tr('approvalTitle') + a.tool_name));
         top.appendChild(el('span', 'count', ''));
         card.appendChild(top);
+        card.appendChild(el('div', 'ask', tr(ASK[a.tool_name] || 'askTool')));
+        card.appendChild(el('div', 'qlabel', tr('qlabel')));
         card.appendChild(el('div', 'cmd', a.summary || tr('noDetails')));
-        if (a.detail) card.appendChild(el('div', 'detail', a.detail));
+        var danger = /^dangerously\w*: true/m.exec(a.detail || '');
+        if (danger) card.appendChild(el('div', 'risk', tr('riskSandbox') + '\u2066' + danger[0] + '\u2069'));
+        if (a.detail) card.appendChild(el('div', danger ? 'detail danger' : 'detail', a.detail));
         if (a.cwd) card.appendChild(el('div', 'meta', a.cwd));
         if (a.truncated) card.appendChild(el('div', 'trunc', tr('truncatedWarn')));
         card.appendChild(el('div', 'bar')).appendChild(el('i'));
@@ -402,6 +523,7 @@ body.saver #dim{opacity:.45}
           btns.appendChild(allow);
         }
         card.appendChild(btns);
+        $('srAlert').textContent = tr('approvalTitle') + a.tool_name;
         if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
       }
       card.dataset.expires = a.expires_at;
@@ -409,6 +531,8 @@ body.saver #dim{opacity:.45}
       if (busy[a.id]) Array.prototype.forEach.call(card.querySelectorAll('button'), function(b){ b.disabled = true; });
       var ref = box.children[idx];
       if (ref !== card) box.insertBefore(card, ref || null);
+      if (!card.querySelector('.more') && Array.prototype.some.call(card.querySelectorAll('.cmd,.detail'), function(n){ return n.scrollHeight > n.clientHeight + 4; }))
+        card.insertBefore(el('div', 'more', tr('scrollMore')), card.querySelector('.bar'));
     });
     Object.keys(existing).forEach(function(id){ if (!keep[id]) existing[id].remove(); });
     tick();
@@ -481,7 +605,8 @@ body.saver #dim{opacity:.45}
   var toastTimer = null;
   function toast(msg, kind, ms){
     var t = $('toast');
-    t.textContent = msg;
+    t.textContent = msg.replace(/ ✓$/, '');
+    if (kind === 'ok') t.insertAdjacentHTML('beforeend', '<svg class="check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5 6.2 12 13 4"/></svg>');
     t.className = 'show ' + (kind || '');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function(){ t.className = ''; }, ms || 1800);
@@ -523,12 +648,12 @@ body.saver #dim{opacity:.45}
   }
   var running = {};
   function runButton(b, tile){
-    if (running[b.id]) return;
+    if (running[b.id]) return Promise.resolve();
     running[b.id] = true;
     tile.classList.add('pressed');
     setTimeout(function(){ tile.classList.remove('pressed'); }, 160);
     if (navigator.vibrate) navigator.vibrate(25);
-    fetch('/api/shortcuts/' + encodeURIComponent(b.id) + '/run', {method:'POST', credentials:'same-origin',
+    return fetch('/api/shortcuts/' + encodeURIComponent(b.id) + '/run', {method:'POST', credentials:'same-origin',
       headers:{'Content-Type':'application/json'}, body:'{}'})
       .then(function(r){
         if (r.status === 401){ location.reload(); return null; }
@@ -539,9 +664,15 @@ body.saver #dim{opacity:.45}
         var ok = res.status === 200 && res.body && res.body.ok;
         tile.classList.add(ok ? 'ok' : 'err');
         setTimeout(function(){ tile.classList.remove('ok', 'err'); }, 900);
-        if (ok) toast((b.label || '') + tr('done'), 'ok');
+        if (ok && res.body.image) showPeek(b, tile, res.body.image);
+        else if (ok) toast((b.label || '') + tr('done'), 'ok');
         else if (res.status === 429) toast(tr('tooFast'), 'err');
-        else toast((b.label || '') + tr('failed'), 'err');
+        else {
+          var why = (res.body && res.body.result) ? String(res.body.result) : '';
+          if (why.indexOf('Accessibility') >= 0) why = tr('needAccess');
+          if (why.indexOf('Screen Recording') >= 0) why = tr('needScreen');
+          toast((b.label || '') + tr('failed') + (why ? ' · ' + why : ''), 'err', 4200);
+        }
       })
       .catch(function(){ tile.classList.add('err'); toast(tr('noConn'), 'err'); })
       .then(function(){ delete running[b.id]; });
@@ -569,8 +700,9 @@ body.saver #dim{opacity:.45}
     document.body.classList.add('cols-' + cols);
     document.body.classList.add('scale-' + (['compact', 'normal', 'large'].indexOf(c.scale) >= 0 ? c.scale : 'normal'));
     var img = $('logo');
-    if (c.logo){ img.src = '/api/logo?v=' + encodeURIComponent(c.logo); img.hidden = false; }
-    else { img.hidden = true; img.removeAttribute('src'); }
+    if (c.logo){ img.src = '/api/logo?v=' + encodeURIComponent(c.logo); }
+    else { img.src = '/icon-180.png'; }
+    img.hidden = false;
     boardLayoutSig = cols + '|' + c.scale;
     boardSig = '';
     renderBoard(lastButtons);
@@ -583,20 +715,84 @@ body.saver #dim{opacity:.45}
       .catch(function(){});
   }
 
+  // ---------------- screen peek: one still image, refreshed only when asked
+  var peek = $('peek'), peekOpener = null;
+  function showPeek(b, tile, src){
+    peekOpener = {b: b, tile: tile};
+    $('peekImg').src = src;
+    $('peekImg').alt = tr('peekTitle');
+    $('peekTime').textContent = new Date().toLocaleTimeString(IS_HE ? 'he-IL' : [], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    if (peek.hidden){ peek.hidden = false; $('peekClose').focus({preventScroll: true}); }
+  }
+  $('peekClose').onclick = function(){
+    peek.hidden = true;
+    $('peekImg').removeAttribute('src');
+    if (peekOpener) peekOpener.tile.focus({preventScroll: true});
+    peekOpener = null;
+  };
+  $('peekRefresh').onclick = function(){
+    var btn = this;
+    if (!peekOpener) return;
+    btn.disabled = true;
+    btn.textContent = tr('peekLoading');
+    runButton(peekOpener.b, peekOpener.tile).then(function(){ btn.disabled = false; btn.textContent = tr('refresh'); });
+  };
+  document.addEventListener('keydown', function(e){
+    if (peek.hidden) return;
+    if (e.key === 'Escape') $('peekClose').onclick();
+    else if (e.key === 'Tab'){ e.preventDefault(); (document.activeElement === $('peekClose') ? $('peekRefresh') : $('peekClose')).focus(); }
+  });
+
   // ---------------- settings drawer
   var drawer = $('drawer');
-  $('settingsBtn').onclick = function(){ drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); };
-  $('drawerClose').onclick = function(){ drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); };
+  $('settingsBtn').onclick = function(){ drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); $('drawerClose').focus({preventScroll: true}); };
+  $('refreshNow').onclick = function(){ location.reload(); };
+  $('openStudio').onclick = function(){
+    var btn = this;
+    btn.disabled = true;
+    fetch('/api/studio/open', {method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/json'}, body:'{}'})
+      .then(function(r){
+        if (r.status === 401){ location.reload(); return null; }
+        return r.json().then(function(j){ return {status:r.status, body:j}; });
+      })
+      .then(function(res){
+        if (!res) return;
+        if (res.status === 200 && res.body && res.body.ok) toast(tr('studioOpened'), 'ok');
+        else toast(tr('studioOpenFailed'), 'err');
+      })
+      .catch(function(){ toast(tr('noConn'), 'err'); })
+      .then(function(){ btn.disabled = false; });
+  };
+  $('drawerClose').onclick = function(){ drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); $('settingsBtn').focus({preventScroll: true}); };
+  document.addEventListener('keydown', function(e){
+    if (!drawer.classList.contains('open')) return;
+    if (e.key === 'Escape'){ $('drawerClose').onclick(); return; }
+    if (e.key !== 'Tab') return;
+    var f = Array.prototype.filter.call(drawer.querySelectorAll('button'), function(b){ return b.offsetParent; });
+    var edge = e.shiftKey ? f[0] : f[f.length - 1];
+    if (document.activeElement === edge){ e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+  });
   drawer.addEventListener('click', function(e){ if (e.target === drawer) $('drawerClose').onclick(); });
   function setSwitch(btn, on){ btn.classList.toggle('on', !!on); btn.setAttribute('aria-checked', on ? 'true' : 'false'); }
   function lsGet(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); } catch (e) {} }
 
+  // ---------------- full screen (Android; iPhone gets it from the Home Screen icon)
+  if (document.fullscreenEnabled && window.top === window){
+    $('fullOpt').hidden = false;
+    $('fullSwitch').onclick = function(){
+      var p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+      if (p && p.catch) p.catch(function(){});
+    };
+    document.addEventListener('fullscreenchange', function(){ setSwitch($('fullSwitch'), !!document.fullscreenElement); });
+  }
+
   // ---------------- Wake Lock
   var wakeWanted = lsGet('dp_wake') === '1', wakeLock = null;
   function wakeNote(t){ $('wakeNote').textContent = t; }
   function requestWake(){
-    if (!('wakeLock' in navigator)){ wakeNote(tr('wakeUnsupported')); setSwitch($('wakeSwitch'), false); return; }
+    if (!('wakeLock' in navigator)){ wakeNote(tr(window.isSecureContext === false ? 'wakeInsecure' : 'wakeUnsupported')); wakeWanted = false; lsSet('dp_wake', '0'); setSwitch($('wakeSwitch'), false); return; }
     navigator.wakeLock.request('screen').then(function(lock){
       wakeLock = lock;
       wakeNote(tr('wakeActive'));
@@ -640,19 +836,45 @@ body.saver #dim{opacity:.45}
   setInterval(function(){ tickClock(); tickFresh(); }, 1000);
 
   var pepperTaps = [];
+  function setPepper(on){
+    document.body.classList.toggle('pepper', on);
+    lsSet('dp_pepper', on ? '1' : '0');
+  }
   $('clock').addEventListener('click', function(){
     var now = Date.now();
     pepperTaps = pepperTaps.filter(function(t){ return now - t < 2000; });
     pepperTaps.push(now);
     if (pepperTaps.length < 5) return;
     pepperTaps = [];
-    var root = document.documentElement.style;
-    root.setProperty('--blue', '#e5383b');
-    toast('🌶️ spicy', '', 3000);
-    setTimeout(function(){
-      root.setProperty('--blue', /^#[0-9a-fA-F]{6}$/.test(cfg.accent || '') ? cfg.accent : '');
-    }, 3000);
+    var on = !document.body.classList.contains('pepper');
+    setPepper(on);
+    if (on) toast('🌶️ PEPPER MODE', '', 2000);
   });
+  if (lsGet('dp_pepper') === '1') setPepper(true);
+
+  // ---------------- keep on the Home Screen (never shown once it already runs from there)
+  var standalone = navigator.standalone === true || !!(window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches && !document.fullscreenElement));
+  var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  var installPrompt = null;
+  function showInstall(){
+    $('installHint').textContent = tr(isIos ? 'installIos' : 'installAndroid');
+    $('installNow').hidden = !installPrompt;
+    $('installCard').hidden = false;
+  }
+  if (!standalone && window.top === window){
+    $('installOpt').hidden = false;
+    // browsers offer their own prompt only over HTTPS or on localhost; otherwise the hint explains the menu path
+    window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); installPrompt = e; $('installNow').hidden = false; });
+    if (lsGet('dp_install_later') !== '1' && /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent)) showInstall();
+  }
+  $('installLater').onclick = function(){ $('installCard').hidden = true; lsSet('dp_install_later', '1'); };
+  $('installNow').onclick = function(){
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    installPrompt = null;
+    $('installCard').hidden = true;
+  };
+  $('installShow').onclick = function(){ $('drawerClose').onclick(); showInstall(); window.scrollTo(0, 0); };
 
   // ---------------- OLED screensaver
   var saverOn = false, idleTimer = null, clockTimer = null, shiftIdx = 0;
