@@ -1,3 +1,5 @@
+<p align="center"><img src="public/icon-512.png" width="140" alt="ShortPal logo"></p>
+
 # ShortPal
 
 A secure local panel for your phone. Open it in Safari (or any browser) over your home Wi-Fi to:
