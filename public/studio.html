@@ -155,7 +155,28 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
     <option value="volume_down" data-i18n="act_volume_down">Volume: Down</option>
     <option value="toggle_dark_mode" data-i18n="act_toggle_dark_mode">Toggle Dark Mode</option>
     <option value="screenshot" data-i18n="act_screenshot">Screenshot</option>
+    <option value="screen_peek" data-i18n="act_screen_peek">Screen peek (image on the phone)</option>
     <option value="lock_screen" data-i18n="act_lock_screen">Lock screen</option>
+    <option value="zoom_mute" data-i18n="act_zoom_mute">Zoom: Mute / unmute</option>
+    <option value="zoom_video" data-i18n="act_zoom_video">Zoom: Camera on / off</option>
+    <option value="zoom_share" data-i18n="act_zoom_share">Zoom: Share screen</option>
+    <option value="zoom_share_pause" data-i18n="act_zoom_share_pause">Zoom: Pause share</option>
+    <option value="zoom_chat" data-i18n="act_zoom_chat">Zoom: Chat</option>
+    <option value="zoom_participants" data-i18n="act_zoom_participants">Zoom: Participants</option>
+    <option value="zoom_hand" data-i18n="act_zoom_hand">Zoom: Raise hand</option>
+    <option value="zoom_view" data-i18n="act_zoom_view">Zoom: Switch view</option>
+    <option value="zoom_reactions" data-i18n="act_zoom_reactions">Zoom: Reactions</option>
+    <option value="zoom_invite" data-i18n="act_zoom_invite">Zoom: Invite</option>
+    <option value="zoom_camera" data-i18n="act_zoom_camera">Zoom: Switch camera</option>
+    <option value="zoom_fullscreen" data-i18n="act_zoom_fullscreen">Zoom: Full screen</option>
+    <option value="zoom_record" data-i18n="act_zoom_record">Zoom: Start / stop recording</option>
+    <option value="zoom_slide_prev" data-i18n="act_zoom_slide_prev">Zoom: Previous slide</option>
+    <option value="zoom_slide_next" data-i18n="act_zoom_slide_next">Zoom: Next slide</option>
+    <option value="teams_mute" data-i18n="act_teams_mute">Teams: Mute / unmute</option>
+    <option value="teams_video" data-i18n="act_teams_video">Teams: Camera on / off</option>
+    <option value="teams_share" data-i18n="act_teams_share">Teams: Share content</option>
+    <option value="teams_hand" data-i18n="act_teams_hand">Teams: Raise hand</option>
+    <option value="teams_lobby" data-i18n="act_teams_lobby">Teams: Admit from lobby</option>
   </select>
   <div id="fldApp"><label for="fApp" data-i18n="appName">App name</label><input type="text" id="fApp" list="appsList" maxlength="100"><datalist id="appsList"></datalist></div>
   <div id="fldUrl"><label for="fUrl" data-i18n="urlLabel">URL (http:// or https://)</label><input type="url" id="fUrl" dir="ltr" maxlength="2000"></div>
@@ -199,7 +220,15 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
     act_open_app:'פתיחת אפליקציה', act_open_url:'פתיחת קישור (http/https)', act_whatsapp:'WhatsApp', act_mailto:'שליחת מייל',
     act_media_play_pause:'מדיה: נגן / השהה', act_media_next:'מדיה: הבא', act_media_prev:'מדיה: הקודם',
     act_volume_mute:'עוצמה: השתק', act_volume_up:'עוצמה: הגבר', act_volume_down:'עוצמה: הנמך',
-    act_toggle_dark_mode:'מצב כהה', act_screenshot:'צילום מסך', act_lock_screen:'נעילת מסך',
+    act_toggle_dark_mode:'מצב כהה', act_screenshot:'צילום מסך', act_screen_peek:'הצצה למסך (תמונה בטלפון)', act_lock_screen:'נעילת מסך',
+    act_zoom_mute:'זום: השתק / בטל השתקה', act_zoom_video:'זום: מצלמה', act_zoom_share:'זום: שיתוף מסך',
+    act_zoom_share_pause:'זום: השהיית שיתוף', act_zoom_chat:'זום: צ׳אט', act_zoom_participants:'זום: משתתפים',
+    act_zoom_hand:'זום: הרמת יד', act_zoom_view:'זום: החלפת תצוגה', act_zoom_reactions:'זום: תגובות',
+    act_zoom_invite:'זום: הזמנה', act_zoom_camera:'זום: החלפת מצלמה', act_zoom_fullscreen:'זום: מסך מלא',
+    act_zoom_record:'זום: התחל / עצור הקלטה',
+    act_zoom_slide_prev:'זום: שקף קודם', act_zoom_slide_next:'זום: שקף הבא',
+    act_teams_mute:'טימס: השתק / בטל השתקה', act_teams_video:'טימס: מצלמה', act_teams_share:'טימס: שיתוף',
+    act_teams_hand:'טימס: הרמת יד', act_teams_lobby:'טימס: אישור מהלובי',
     appName:'שם האפליקציה', urlLabel:'כתובת (http:// או https://)', phoneLabel:'מספר טלפון (ספרות בלבד, כולל קידומת מדינה)',
     msgLabel:'הודעה מוכנה (לא חובה)', emailLabel:'כתובת מייל', subjectLabel:'נושא (לא חובה)',
     size:'גודל', sz_1x1:'רגיל (1x1)', sz_2x1:'רחב (2x1)', sz_1x2:'גבוה (1x2)', sz_2x2:'גדול (2x2)',
@@ -227,7 +256,15 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
     act_open_app:'Open app', act_open_url:'Open link (http/https)', act_whatsapp:'WhatsApp', act_mailto:'Send email',
     act_media_play_pause:'Media: Play / Pause', act_media_next:'Media: Next', act_media_prev:'Media: Previous',
     act_volume_mute:'Volume: Mute', act_volume_up:'Volume: Up', act_volume_down:'Volume: Down',
-    act_toggle_dark_mode:'Toggle Dark Mode', act_screenshot:'Screenshot', act_lock_screen:'Lock screen',
+    act_toggle_dark_mode:'Toggle Dark Mode', act_screenshot:'Screenshot', act_screen_peek:'Screen peek (image on the phone)', act_lock_screen:'Lock screen',
+    act_zoom_mute:'Zoom: Mute / unmute', act_zoom_video:'Zoom: Camera on / off', act_zoom_share:'Zoom: Share screen',
+    act_zoom_share_pause:'Zoom: Pause share', act_zoom_chat:'Zoom: Chat', act_zoom_participants:'Zoom: Participants',
+    act_zoom_hand:'Zoom: Raise hand', act_zoom_view:'Zoom: Switch view', act_zoom_reactions:'Zoom: Reactions',
+    act_zoom_invite:'Zoom: Invite', act_zoom_camera:'Zoom: Switch camera', act_zoom_fullscreen:'Zoom: Full screen',
+    act_zoom_record:'Zoom: Start / stop recording',
+    act_zoom_slide_prev:'Zoom: Previous slide', act_zoom_slide_next:'Zoom: Next slide',
+    act_teams_mute:'Teams: Mute / unmute', act_teams_video:'Teams: Camera on / off', act_teams_share:'Teams: Share content',
+    act_teams_hand:'Teams: Raise hand', act_teams_lobby:'Teams: Admit from lobby',
     appName:'App name', urlLabel:'URL (http:// or https://)', phoneLabel:'Phone number (digits only, with country code)',
     msgLabel:'Prefilled message (optional)', emailLabel:'Email address', subjectLabel:'Subject (optional)',
     size:'Size', sz_1x1:'Regular (1x1)', sz_2x1:'Wide (2x1)', sz_1x2:'Tall (1x2)', sz_2x2:'Large (2x2)',
@@ -269,9 +306,19 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
   var EMOJIS = ['✳️','📧','📅','📝','💻','🗂️','🐙','✉️','🗓️','💬','📞','🧭','🎵','📷','🔗','⭐','🚀','📁','🧠','🛠️','🌐','🏠','❤️','✅'];
   var SIZES = IS_HE ? {'1x1':'רגיל','2x1':'רחב','1x2':'גבוה','2x2':'גדול'} : {'1x1':'1x1','2x1':'2x1','1x2':'1x2','2x2':'2x2'};
   var ACTION_LBL = IS_HE ? {open_app:'אפליקציה', open_url:'קישור', whatsapp:'WhatsApp', mailto:'מייל', media_play_pause:'נגן/השהה', media_next:'הבא', media_prev:'הקודם',
-    volume_mute:'השתק', volume_up:'הגבר', volume_down:'הנמך', toggle_dark_mode:'מצב כהה', screenshot:'צילום מסך', lock_screen:'נעילה'} :
+    volume_mute:'השתק', volume_up:'הגבר', volume_down:'הנמך', toggle_dark_mode:'מצב כהה', screenshot:'צילום מסך', screen_peek:'הצצה', lock_screen:'נעילה',
+    zoom_mute:'זום השתק', zoom_video:'זום מצלמה', zoom_share:'זום שיתוף', zoom_share_pause:'זום השהיה', zoom_chat:'זום צ׳אט',
+    zoom_participants:'זום משתתפים', zoom_hand:'זום יד', zoom_view:'זום תצוגה', zoom_reactions:'זום תגובות',
+    zoom_invite:'זום הזמנה', zoom_camera:'זום החלפת מצלמה', zoom_fullscreen:'זום מסך מלא', zoom_record:'זום הקלטה',
+    zoom_slide_prev:'זום שקף קודם', zoom_slide_next:'זום שקף הבא',
+    teams_mute:'טימס השתק', teams_video:'טימס מצלמה', teams_share:'טימס שיתוף', teams_hand:'טימס יד', teams_lobby:'טימס לובי'} :
     {open_app:'App', open_url:'Link', whatsapp:'WhatsApp', mailto:'Email', media_play_pause:'Play/Pause', media_next:'Next', media_prev:'Previous',
-    volume_mute:'Mute', volume_up:'Vol +', volume_down:'Vol -', toggle_dark_mode:'Dark Mode', screenshot:'Screenshot', lock_screen:'Lock'};
+    volume_mute:'Mute', volume_up:'Vol +', volume_down:'Vol -', toggle_dark_mode:'Dark Mode', screenshot:'Screenshot', screen_peek:'Peek', lock_screen:'Lock',
+    zoom_mute:'Zoom mute', zoom_video:'Zoom camera', zoom_share:'Zoom share', zoom_share_pause:'Zoom pause share', zoom_chat:'Zoom chat',
+    zoom_participants:'Zoom people', zoom_hand:'Zoom hand', zoom_view:'Zoom view', zoom_reactions:'Zoom reactions',
+    zoom_invite:'Zoom invite', zoom_camera:'Zoom camera switch', zoom_fullscreen:'Zoom full screen', zoom_record:'Zoom record',
+    zoom_slide_prev:'Zoom previous slide', zoom_slide_next:'Zoom next slide',
+    teams_mute:'Teams mute', teams_video:'Teams camera', teams_share:'Teams share', teams_hand:'Teams hand', teams_lobby:'Teams lobby'};
   var buttons = [], config = {}, dirty = false, editIndex = -1, editColor = '#388bfd', accent = '#388bfd';
 
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }

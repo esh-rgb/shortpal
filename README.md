@@ -31,11 +31,12 @@ The commands below assume `bin/` is on your `PATH` (`export PATH="$PWD/bin:$PATH
 1. Run `shortpal start`.
 2. Run `shortpal pair` to see the path of the pairing page, then open that file
    (`~/.shortpal/pair.html`) on the computer. It shows a QR code.
-3. Scan the QR code with the phone camera while the phone is on the same Wi-Fi.
+3. Scan the QR code with the phone camera while the phone is on the same Wi-Fi. The scan opens Safari and pairs that browser.
 4. Optional, to open it like an app:
    - iPhone: in Safari, Share -> **Add to Home Screen** gives a full-screen app.
    - Android: in Chrome, menu ⋮ -> **Add to Home screen** adds an icon. For full screen, turn on
      **Display settings → Full screen** in the panel.
+   - The Home Screen app does not keep the Safari login. Open ShortPal from the Home Screen and enter the pairing code shown on the computer pairing page.
 
 The QR code contains your personal access key. Keep `pair.html` private.
 To unpair every device, stop the server, delete `~/.shortpal/token`, and start again; then pair again.
@@ -110,6 +111,16 @@ Or edit ~/.shortpal/shortcuts.json directly:
 - mailto: email and optional subject; opens mailto:<email>.
 - size: 1x1, 2x1, 1x2 or 2x2.
 - Optional fixed actions also exist for local edits: media_play_pause, media_next, media_prev, volume_mute, volume_up, volume_down, toggle_dark_mode, screenshot, lock_screen.
+- screen_peek (macOS only, not in the starter set): shows one still image of the computer's main display on the phone,
+  with **Refresh** and **Close**. Nothing is kept on the computer and the phone gets no control. It needs a small
+  helper app at `/Applications/ShortPal.app`, built from `macos/ShortPalPeek.swift` (there is no build script yet),
+  and **Screen Recording** permission for that app: System Settings → Privacy & Security → Screen & System Audio Recording.
+  Anyone holding a paired phone can see your screen with this button; see [SECURITY.md](SECURITY.md#screen-peek).
+- Zoom meeting actions (fixed official shortcuts; Zoom must already be in a meeting): zoom_mute, zoom_video, zoom_share, zoom_share_pause, zoom_chat, zoom_participants, zoom_hand, zoom_view, zoom_reactions, zoom_invite, zoom_camera, zoom_fullscreen, zoom_record, zoom_slide_prev, zoom_slide_next.
+  On macOS, enable Accessibility for Python (the ShortPal server), not only for Terminal or Cursor. `zoom_record` starts or stops local computer recording. Leave/end meeting is not included.
+  `zoom_slide_prev` and `zoom_slide_next` send Left / Right arrow while Zoom is sharing a Keynote, PowerPoint, or Google Slides presentation. They keep focus on the slideshow and do not activate Zoom.
+- Teams meeting actions (fixed official shortcuts; Teams must already be in a meeting): teams_mute, teams_video, teams_share, teams_hand, teams_lobby.
+  Microsoft does not publish desktop shortcuts for the meeting chat or participants panes, so those are not included. Leave/end call is not included.
   On Windows, screenshot saves to Pictures\Screenshots. On macOS, lock_screen turns the display off; whether that also
   locks depends on "Require password" in the system settings.
 - Invalid entries are skipped. Reload the phone page after editing.
@@ -146,6 +157,14 @@ Studio can:
 
 Studio and its API work only from the computer itself (loopback) and still require the access key.
 Requests from the phone or other network devices get 403. Changes appear on paired phones immediately.
+
+Claude on this computer can edit the same Studio state in free language with the `shortpal-studio` skill:
+
+    shortpal studio show
+    shortpal studio apply < studio.json
+
+`show` prints config and buttons as JSON, without the access key. `apply` validates the JSON and saves it.
+The phone still cannot edit buttons.
 
 ## Phone display controls
 

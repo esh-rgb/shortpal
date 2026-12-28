@@ -79,7 +79,7 @@ h1{font-size:28px;line-height:1.2;margin:0 0 var(--s8)}
 .logo-compare{display:flex;gap:var(--s16);flex-wrap:wrap;margin-top:var(--s8)}
 .logo-compare figure{margin:0;display:grid;gap:8px;justify-items:center;color:var(--muted);font-size:12px;max-width:160px;text-align:center}
 .logo-lockup{display:block;width:100%;max-width:420px;border-radius:16px;margin-top:var(--s8);background:#05070a}
-.logo-user{display:block;width:min(100%,280px);border-radius:28px;margin-top:var(--s8);background:#fff}
+.logo-user{display:block;width:min(100%,280px);border-radius:28px;margin-top:var(--s8);background:#0b0f14}
 .size-row{display:flex;align-items:flex-end;gap:var(--s16);flex-wrap:wrap;margin-top:var(--s8)}
 .size-row figure{margin:0;display:grid;gap:8px;justify-items:center;color:var(--muted);font-size:12px}
 .size-row img{display:block;border-radius:8px;background:#0b0f14}
@@ -128,6 +128,22 @@ h1{font-size:28px;line-height:1.2;margin:0 0 var(--s8)}
 .opt:last-child{border-bottom:0}
 .opt .name{font-weight:600}
 .opt .hint{font-size:12px;color:var(--muted);margin-top:var(--s4);line-height:1.4}
+.install{
+  display:flex;align-items:flex-start;gap:var(--s8);margin:0 0 var(--s16);padding:var(--s16);
+  border:1px solid var(--hair);border-radius:16px;background:rgba(21,27,35,.88);
+}
+.install[hidden]{display:none}
+.install img{width:56px;height:56px;border-radius:14px;flex:none;object-fit:cover;background:#0b0f14}
+.homescreen{
+  margin-top:var(--s8);padding:var(--s16);border-radius:24px;background:#05070a;border:1px solid var(--line);
+  display:grid;justify-items:center;gap:var(--s8);max-width:180px;
+}
+.homescreen img{width:72px;height:72px;border-radius:18px;display:block;background:#0b0f14}
+.homescreen figcaption,.homescreen .label{margin:0;color:var(--muted);font-size:12px}
+.install strong{display:block;margin-bottom:4px}
+.install p{margin:0 0 var(--s8);font-size:13px;color:var(--muted);line-height:1.45}
+.install .rowbtns{margin-top:0}
+.install .btn{min-height:40px}
 .seg{display:flex;gap:var(--s4);padding:var(--s4);border-radius:16px;background:#0b0f14;border:1px solid var(--line)}
 .seg button{border:0;background:none;color:var(--muted);min-height:40px;padding:0 var(--s16);border-radius:8px;font-weight:600}
 .seg button[aria-pressed="true"]{background:var(--blue);color:#fff}
@@ -277,6 +293,17 @@ body.pepper .phone .mark .chili, body.pepper .studio .mark .chili, body.pepper .
           <div class="glow" aria-hidden="true"></div>
           <div class="p-body">
             <div class="hud" aria-hidden="true"><span>PEPPER MODE</span><b>HEAT</b><span class="heat"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></div>
+            <div class="install" id="installCard">
+              <img src="logo/pepper-logo.png" alt="לוגו ShortPal">
+              <div>
+                <strong>שמור את השלט במסך הבית</strong>
+                <p id="installHint">באייפון: שיתוף ← הוסף למסך הבית. הסמל במסך הבית יהיה הלוגו של ShortPal.</p>
+                <div class="rowbtns">
+                  <button class="btn primary" type="button" id="installNow">שמור כ־PWA</button>
+                  <button class="btn" type="button" id="installLater">אחר כך</button>
+                </div>
+              </div>
+            </div>
             <div class="p-head">
               <img class="mark" src="logo/pepper-logo.png" alt="">
               <div class="clock pepper-clock" id="pepperClock">11:44</div>
@@ -318,6 +345,8 @@ body.pepper .phone .mark .chili, body.pepper .studio .mark .chili, body.pepper .
             <div class="opt"><div><div class="name">פריסה</div><div class="hint">שלט: הכפתורים על כל המסך.</div></div>
               <div class="seg"><button type="button" aria-pressed="true">שלט</button><button type="button" aria-pressed="false">לוח נתונים</button></div></div>
             <div class="opt"><div><div class="name">שומר מסך OLED</div><div class="hint">רקע שחור מלא עם שעון עמום.</div></div><button class="btn" type="button">הפעל עכשיו</button></div>
+            <div class="opt"><div><div class="name">שמור כ־PWA</div><div class="hint" id="settingsInstallHint">מוסיף את השלט למסך הבית עם הלוגו של ShortPal. באייפון זה דרך כפתור השיתוף.</div></div><button class="btn" type="button" id="settingsInstall">שמור</button></div>
+            <div class="opt"><div><div class="name">פתח Studio במחשב</div><div class="hint">הסטודיו נשאר רק על המחשב. הלחיצה מבקשת מהמחשב לפתוח אותו אצלו, לא בטלפון.</div></div><button class="btn" type="button" id="openStudioPc">פתח במחשב</button></div>
             <button class="close" type="button" id="closeSettings">סגור</button>
           </div>
           <div class="toast" id="toastRemote" role="status"></div>
@@ -335,8 +364,19 @@ body.pepper .phone .mark .chili, body.pepper .studio .mark .chili, body.pepper .
         </div>
         <button class="btn primary" type="button" id="simApprove">הדמיית אישור</button>
         <div class="note"><strong>מצב פלפל.</strong> נשאר חבוי מאחורי 5 לחיצות על השעון, בלי מתג בהגדרות. היום המחווה מחליפה רק את הכחול ל־3 שניות. בהצעה היא מעבירה את כל השלט למצב אדום קבוע בסגנון HUD. לחיצה נוספת של 5 מחזירה את המצב הרגיל.</div>
-        <div class="note"><strong>הלוגו שנבחר.</strong> בכל המסכים ובמאגר זה הלוגו: מסך מחשב, טלפון, חיבור אלחוטי ופלפל. השוליים הלבנים הוחלפו ברקע הכהה של המוצר.</div>
-        <img class="logo-user" src="logo/pepper-logo.png" alt="לוגו ShortPal: מסך, טלפון ופלפל">
+        <div class="note"><strong>הלוגו שנבחר.</strong> בכל המסכים ובמאגר זה הלוגו הסופי: מסך מחשב, טלפון עם כפתורי קיצור, חיבור אלחוטי ופלפל. השוליים הלבנים הוחלפו ברקע הכהה של המוצר.</div>
+        <div class="note"><strong>Studio מהטלפון.</strong> היום Studio נפתח רק על המחשב, וזה נשאר כך. בהגדרות של הטלפון יש כפתור «פתח Studio במחשב». הלחיצה שולחת בקשה מאומתת, והמחשב פותח את העורך אצלו. הטלפון לא מקבל גישה לעריכת כפתורים.</div>
+        <div class="note"><strong>שמירה כ־PWA.</strong> השלט כבר יכול להישמר במסך הבית, אבל זה מוסתר בתפריט הדפדפן. בהצעה יש כרטיס אחרי הכניסה, וגם שורה בהגדרות. באנדרואיד הכפתור פותח את חלון ההתקנה. באייפון מופיעות הוראות: שיתוף ← הוסף למסך הבית. אם השלט כבר רץ ממסך הבית, הכרטיס לא מופיע. הסמל במסך הבית הוא הלוגו של ShortPal: מסך, טלפון ופלפל. באייפון זה <span class="ltr">apple-touch-icon</span>, ובאנדרואיד אייקוני המניפסט. לוגו מותאם מ־Studio נשאר בתוך השלט אחרי הצימוד, כי מערכת ההפעלה מושכת את אייקון ההתקנה בלי מפתח הגישה.</div>
+        <div class="ex" role="group" aria-label="סוג טלפון להדמיית PWA">
+          <button type="button" data-phone="ios" aria-pressed="true">אייפון</button>
+          <button type="button" data-phone="android" aria-pressed="false">אנדרואיד</button>
+        </div>
+        <figure class="homescreen">
+          <img src="logo/pepper-logo.png" alt="אייקון ShortPal במסך הבית">
+          <div class="label">ShortPal</div>
+          <figcaption>כך זה נראה במסך הבית</figcaption>
+        </figure>
+        <img class="logo-user" src="logo/pepper-logo.png" alt="לוגו ShortPal: מסך, טלפון עם קיצורים ופלפל">
         <div class="size-row">
           <figure><img class="s32" src="logo/pepper-logo.png" alt=""><figcaption>32</figcaption></figure>
           <figure><img class="s40" src="logo/pepper-logo.png" alt=""><figcaption>40</figcaption></figure>
@@ -431,7 +471,7 @@ body.pepper .phone .mark .chili, body.pepper .studio .mark .chili, body.pepper .
             <img class="mark lg" src="logo/pepper-logo.png" alt="">
             ShortPal
           </div>
-          <p class="proof">לוגו ברירת המחדל: מסך, טלפון ופלפל. העלאת לוגו מותאם נשארת כמו היום.</p>
+          <p class="proof">לוגו ברירת המחדל: מסך, טלפון עם קיצורים ופלפל. העלאת לוגו מותאם נשארת כמו היום.</p>
           <p>צבע הדגשה</p>
           <div class="swatches" id="swatches"></div>
         </div>
@@ -493,7 +533,10 @@ body.pepper .phone .mark .chili, body.pepper .studio .mark .chili, body.pepper .
       <label><input type="checkbox" id="wantDrag" checked> גרירה לסידור כפתורים, עם כפתורי למעלה/למטה כגיבוי</label>
       <label><input type="checkbox" id="wantLand" checked> אחר כך דף נחיתה + הורדה בטוחה, בלי לארח את השלט בענן</label>
       <label><input type="checkbox" id="wantPepperHidden" checked> מצב פלפל נשאר חבוי מאחורי 5 לחיצות, בלי מתג בהגדרות</label>
-      <label><input type="checkbox" id="wantPepperLogo" checked> הלוגו עם המסך, הטלפון והפלפל בכל המסכים ובמאגר</label>
+      <label><input type="checkbox" id="wantPepperLogo" checked> הלוגו הסופי עם המסך, הטלפון, הקיצורים והפלפל בכל המסכים ובמאגר</label>
+      <label><input type="checkbox" id="wantStudioFromPhone" checked> מהגדרות הטלפון: בקשה לפתוח Studio על המחשב</label>
+      <label><input type="checkbox" id="wantPwa" checked> הצעה בטלפון לשמור את השלט כ־PWA במסך הבית</label>
+      <label><input type="checkbox" id="wantPwaLogo" checked> אייקון ה־PWA במסך הבית הוא הלוגו של ShortPal</label>
     </div>
   </section>
 </div>
@@ -557,6 +600,41 @@ body.pepper .phone .mark .chili, body.pepper .studio .mark .chili, body.pepper .
   $('closeSettings').onclick = $('backRemote').onclick = function(){
     $('backRemote').classList.remove('on'); $('settingsSheet').classList.remove('on'); $('approveSheet').classList.remove('on');
   };
+  var phoneKind = 'ios';
+  function setPhoneKind(kind){
+    phoneKind = kind;
+    document.querySelectorAll('[data-phone]').forEach(function(b){
+      b.setAttribute('aria-pressed', b.dataset.phone === kind ? 'true' : 'false');
+    });
+    var ios = kind === 'ios';
+    $('installHint').textContent = ios
+      ? 'באייפון: שיתוף ← הוסף למסך הבית. הסמל במסך הבית יהיה הלוגו של ShortPal.'
+      : 'באנדרואיד הכפתור פותח את חלון ההתקנה של Chrome. הסמל במסך הבית יהיה הלוגו של ShortPal.';
+    $('settingsInstallHint').textContent = ios
+      ? 'מוסיף את השלט למסך הבית עם הלוגו של ShortPal. באייפון זה דרך כפתור השיתוף.'
+      : 'מוסיף את השלט למסך הבית עם הלוגו של ShortPal, דרך חלון ההתקנה של Chrome.';
+    $('installNow').textContent = ios ? 'איך שומרים' : 'שמור כ־PWA';
+  }
+  document.querySelectorAll('[data-phone]').forEach(function(btn){
+    btn.addEventListener('click', function(){ setPhoneKind(btn.dataset.phone); });
+  });
+  function hideInstall(){ $('installCard').hidden = true; }
+  $('installLater').onclick = hideInstall;
+  $('installNow').onclick = function(){
+    if (phoneKind === 'ios') toast('שיתוף ← הוסף למסך הבית');
+    else { hideInstall(); toast('השלט נשמר עם הלוגו'); }
+  };
+  $('settingsInstall').onclick = function(){
+    $('closeSettings').click();
+    $('installCard').hidden = false;
+    if (phoneKind === 'android') toast('חלון ההתקנה נפתח');
+    else toast('שיתוף ← הוסף למסך הבית');
+  };
+  $('openStudioPc').onclick = function(){
+    $('closeSettings').click();
+    toast('Studio נפתח במחשב');
+  };
+  setPhoneKind('ios');
   var approvals = {
     bash: {
       tool: 'Bash',

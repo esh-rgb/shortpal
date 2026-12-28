@@ -162,6 +162,14 @@ body.mode-remote.scale-large .tile .ico{font-size:52px}
 .switch.on::after{transform:translateX(20px)}
 html[dir="rtl"] .switch.on::after{transform:translateX(-20px)}
 .opt button.act{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:10px 14px;font:inherit;font-weight:600}
+#peek{position:fixed;inset:0;z-index:44;background:#000;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 8px) 10px calc(env(safe-area-inset-bottom) + 10px)}
+#peek[hidden]{display:none}
+.peekbar{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.peekbar h3{flex:1;margin:0;font-size:17px}
+.peekbar .act{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:10px 14px;min-height:44px;font:inherit;font-weight:600}
+.peekbar .act:disabled{opacity:.5}
+.peekimg{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center}
+#peekImg{max-width:100%;max-height:100%;object-fit:contain}
 #dim{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:55;transition:opacity .3s}
 body.saver #dim{opacity:.45}
 #saver{position:fixed;inset:0;background:#000;z-index:80;display:none;align-items:center;justify-content:center;touch-action:none}
@@ -225,8 +233,18 @@ body.saver #dim{opacity:.45}
     <div class="opt"><div><div class="name" data-i18n="keepAwake">Keep screen awake</div><div class="note" id="wakeNote" data-i18n="wakeDefault">Prevents the screen from sleeping while the panel is open</div></div><button class="switch" id="wakeSwitch" role="switch" aria-checked="false" data-i18n-aria="keepAwake" aria-label="Keep screen awake"></button></div>
     <div class="opt"><div><div class="name" data-i18n="oledSaver">OLED screensaver</div><div class="note" id="saverNote" data-i18n="oledNote">True-black background with a dim, slowly drifting clock</div></div><button class="act" id="saverNow" data-i18n="startNow">Start now</button></div>
     <div class="opt"><div><div class="name" data-i18n="ecoMode">Internal power saver</div><div class="note" data-i18n="ecoNote">Dims the display and updates stats every 15 seconds</div></div><button class="switch" id="ecoSwitch" role="switch" aria-checked="false" data-i18n-aria="ecoMode" aria-label="Internal power saver"></button></div>
+    <div class="opt"><div><div class="name" data-i18n="openStudio">Open Studio on the computer</div><div class="note" data-i18n="openStudioNote">Studio stays on this computer. The phone only asks it to open.</div></div><button type="button" class="act" id="openStudio" data-i18n="openStudioBtn">Open</button></div>
+    <div class="opt"><div><div class="name" data-i18n="refreshPanel">Refresh panel</div><div class="note" data-i18n="refreshPanelNote">Reloads the page so new buttons and screen changes appear</div></div><button type="button" class="act" id="refreshNow" data-i18n="refresh">Refresh</button></div>
     <div class="opt"><button class="act" id="drawerClose" style="width:100%" data-i18n="close">Close</button></div>
   </div>
+</div>
+<div id="peek" role="dialog" aria-modal="true" aria-labelledby="peekTitle" hidden>
+  <div class="peekbar">
+    <h3 id="peekTitle"><span data-i18n="peekTitle">Computer screen</span> <span id="peekTime"></span></h3>
+    <button type="button" class="act" id="peekRefresh" data-i18n="refresh">Refresh</button>
+    <button type="button" class="act" id="peekClose" data-i18n="close">Close</button>
+  </div>
+  <div class="peekimg"><img id="peekImg" alt=""></div>
 </div>
 <div id="dim"></div>
 <div id="saver" aria-hidden="true">
@@ -263,7 +281,13 @@ body.saver #dim{opacity:.45}
     deny:'דחה ✕', allow:'אשר ✓', continueTerminal:'המשך בטרמינל', secUnit:' שנ׳',
     pendingSuffix:' ממתינים · ', lastEvent:'אירוע אחרון ', noClaudeEvents:'עוד לא התקבלו אירועים מ-Claude Code',
     noButtons:'אין כפתורים. אפשר להוסיף ב-Studio על המחשב',
-    done:' · בוצע ✓', tooFast:'לאט לאט', failed:' · נכשל', noConn:'אין חיבור למחשב'
+    done:' · בוצע ✓', tooFast:'לאט לאט', failed:' · נכשל', noConn:'אין חיבור למחשב',
+    needAccess:'צריך לאשר Accessibility ל-Python בהגדרות המערכת',
+    needScreen:'צריך לאשר Screen Recording ל-ShortPal בהגדרות המערכת',
+    peekTitle:'מסך המחשב', refresh:'רענן', peekLoading:'טוען…',
+    refreshPanel:'רענון הפאנל', refreshPanelNote:'טוען מחדש את הדף כדי שיופיעו כפתורים ושינויי מסך חדשים',
+    openStudio:'פתיחת Studio במחשב', openStudioNote:'Studio נשאר על המחשב. הטלפון רק מבקש לפתוח אותו.', openStudioBtn:'פתח',
+    studioOpened:'Studio נפתח במחשב', studioOpenFailed:'לא ניתן לפתוח את Studio במחשב'
   } : {
     connecting:'Connecting…', disconnected:'Disconnected',
     displaySettings:'Display settings', buttonBoard:'Button board', loadingButtons:'Loading buttons…',
@@ -287,7 +311,13 @@ body.saver #dim{opacity:.45}
     deny:'Deny ✕', allow:'Allow ✓', continueTerminal:'Continue in terminal', secUnit:'s',
     pendingSuffix:' pending · ', lastEvent:'Last event ', noClaudeEvents:'No Claude Code events yet',
     noButtons:'No buttons. Add some in Studio on your computer',
-    done:' · Done ✓', tooFast:'Slow down', failed:' · Failed', noConn:'No connection to computer'
+    done:' · Done ✓', tooFast:'Slow down', failed:' · Failed', noConn:'No connection to computer',
+    needAccess:'Allow Accessibility for Python in System Settings',
+    needScreen:'Allow Screen Recording for ShortPal in System Settings',
+    peekTitle:'Computer screen', refresh:'Refresh', peekLoading:'Loading…',
+    refreshPanel:'Refresh panel', refreshPanelNote:'Reloads the page so new buttons and screen changes appear',
+    openStudio:'Open Studio on the computer', openStudioNote:'Studio stays on this computer. The phone only asks it to open.', openStudioBtn:'Open',
+    studioOpened:'Studio opened on the computer', studioOpenFailed:'Could not open Studio on the computer'
   };
   function tr(k){ return I18N[k] || k; }
   Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function(n){ n.textContent = tr(n.dataset.i18n); });
@@ -541,12 +571,12 @@ body.saver #dim{opacity:.45}
   }
   var running = {};
   function runButton(b, tile){
-    if (running[b.id]) return;
+    if (running[b.id]) return Promise.resolve();
     running[b.id] = true;
     tile.classList.add('pressed');
     setTimeout(function(){ tile.classList.remove('pressed'); }, 160);
     if (navigator.vibrate) navigator.vibrate(25);
-    fetch('/api/shortcuts/' + encodeURIComponent(b.id) + '/run', {method:'POST', credentials:'same-origin',
+    return fetch('/api/shortcuts/' + encodeURIComponent(b.id) + '/run', {method:'POST', credentials:'same-origin',
       headers:{'Content-Type':'application/json'}, body:'{}'})
       .then(function(r){
         if (r.status === 401){ location.reload(); return null; }
@@ -557,9 +587,15 @@ body.saver #dim{opacity:.45}
         var ok = res.status === 200 && res.body && res.body.ok;
         tile.classList.add(ok ? 'ok' : 'err');
         setTimeout(function(){ tile.classList.remove('ok', 'err'); }, 900);
-        if (ok) toast((b.label || '') + tr('done'), 'ok');
+        if (ok && res.body.image) showPeek(b, tile, res.body.image);
+        else if (ok) toast((b.label || '') + tr('done'), 'ok');
         else if (res.status === 429) toast(tr('tooFast'), 'err');
-        else toast((b.label || '') + tr('failed'), 'err');
+        else {
+          var why = (res.body && res.body.result) ? String(res.body.result) : '';
+          if (why.indexOf('Accessibility') >= 0) why = tr('needAccess');
+          if (why.indexOf('Screen Recording') >= 0) why = tr('needScreen');
+          toast((b.label || '') + tr('failed') + (why ? ' · ' + why : ''), 'err', 4200);
+        }
       })
       .catch(function(){ tile.classList.add('err'); toast(tr('noConn'), 'err'); })
       .then(function(){ delete running[b.id]; });
@@ -602,9 +638,55 @@ body.saver #dim{opacity:.45}
       .catch(function(){});
   }
 
+  // ---------------- screen peek: one still image, refreshed only when asked
+  var peek = $('peek'), peekOpener = null;
+  function showPeek(b, tile, src){
+    peekOpener = {b: b, tile: tile};
+    $('peekImg').src = src;
+    $('peekImg').alt = tr('peekTitle');
+    $('peekTime').textContent = new Date().toLocaleTimeString(IS_HE ? 'he-IL' : [], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    if (peek.hidden){ peek.hidden = false; $('peekClose').focus({preventScroll: true}); }
+  }
+  $('peekClose').onclick = function(){
+    peek.hidden = true;
+    $('peekImg').removeAttribute('src');
+    if (peekOpener) peekOpener.tile.focus({preventScroll: true});
+    peekOpener = null;
+  };
+  $('peekRefresh').onclick = function(){
+    var btn = this;
+    if (!peekOpener) return;
+    btn.disabled = true;
+    btn.textContent = tr('peekLoading');
+    runButton(peekOpener.b, peekOpener.tile).then(function(){ btn.disabled = false; btn.textContent = tr('refresh'); });
+  };
+  document.addEventListener('keydown', function(e){
+    if (peek.hidden) return;
+    if (e.key === 'Escape') $('peekClose').onclick();
+    else if (e.key === 'Tab'){ e.preventDefault(); (document.activeElement === $('peekClose') ? $('peekRefresh') : $('peekClose')).focus(); }
+  });
+
   // ---------------- settings drawer
   var drawer = $('drawer');
   $('settingsBtn').onclick = function(){ drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); $('drawerClose').focus({preventScroll: true}); };
+  $('refreshNow').onclick = function(){ location.reload(); };
+  $('openStudio').onclick = function(){
+    var btn = this;
+    btn.disabled = true;
+    fetch('/api/studio/open', {method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/json'}, body:'{}'})
+      .then(function(r){
+        if (r.status === 401){ location.reload(); return null; }
+        return r.json().then(function(j){ return {status:r.status, body:j}; });
+      })
+      .then(function(res){
+        if (!res) return;
+        if (res.status === 200 && res.body && res.body.ok) toast(tr('studioOpened'), 'ok');
+        else toast(tr('studioOpenFailed'), 'err');
+      })
+      .catch(function(){ toast(tr('noConn'), 'err'); })
+      .then(function(){ btn.disabled = false; });
+  };
   $('drawerClose').onclick = function(){ drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); $('settingsBtn').focus({preventScroll: true}); };
   document.addEventListener('keydown', function(e){
     if (!drawer.classList.contains('open')) return;

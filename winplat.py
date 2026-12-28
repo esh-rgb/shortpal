@@ -21,6 +21,10 @@ kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes
 kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
                                                 ctypes.POINTER(wintypes.DWORD)]
 kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.SetForegroundWindow.argtypes = [wintypes.HWND]
 
 CREATE_NO_WINDOW = 0x08000000
 
@@ -143,6 +147,35 @@ KEYS = {
     "volume_mute": (0xAD,), "volume_down": (0xAE,), "volume_up": (0xAF,),
     "screenshot": (0x5B, 0x2C),  # Win+PrintScreen: Windows saves to Pictures\Screenshots
 }
+# Official Zoom Windows meeting shortcuts: Alt + letter, or Ctrl+Shift+Y for reactions.
+ZOOM_CHORDS = {
+    "zoom_mute": (0x12, 0x41),
+    "zoom_video": (0x12, 0x56),
+    "zoom_share": (0x12, 0x53),
+    "zoom_share_pause": (0x12, 0x54),
+    "zoom_chat": (0x12, 0x48),
+    "zoom_participants": (0x12, 0x55),
+    "zoom_hand": (0x12, 0x59),
+    "zoom_view": (0x12, 0x70),  # Alt+F1 speaker view; Gallery is Alt+F2
+    "zoom_reactions": (0x11, 0x10, 0x59),
+    "zoom_invite": (0x12, 0x49),
+    "zoom_camera": (0x12, 0x4E),
+    "zoom_fullscreen": (0x12, 0x46),
+    "zoom_record": (0x12, 0x52),  # Alt+R start/stop computer recording
+}
+# Official Keynote / PowerPoint / Zoom slide-control keys: Left / Right arrow.
+ZOOM_SLIDE_KEYS = {
+    "zoom_slide_next": (0x27,),
+    "zoom_slide_prev": (0x25,),
+}
+# Official Teams Windows meeting shortcuts: Ctrl+Shift + letter.
+TEAMS_CHORDS = {
+    "teams_mute": (0x11, 0x10, 0x4D),
+    "teams_video": (0x11, 0x10, 0x4F),
+    "teams_share": (0x11, 0x10, 0x45),
+    "teams_hand": (0x11, 0x10, 0x4B),
+    "teams_lobby": (0x11, 0x10, 0x59),
+}
 
 
 def _press(keys):
@@ -150,6 +183,83 @@ def _press(keys):
         user32.keybd_event(k, 0, 1, 0)
     for k in reversed(keys):
         user32.keybd_event(k, 0, 1 | 2, 0)
+
+
+def _press_chord(keys):
+    for k in keys:
+        user32.keybd_event(k, 0, 0, 0)
+    for k in reversed(keys):
+        user32.keybd_event(k, 0, 2, 0)
+
+
+def _focus_zoom():
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def _enum(hwnd, _lp):
+        if user32.IsWindowVisible(hwnd):
+            n = user32.GetWindowTextLengthW(hwnd)
+            if n:
+                buf = ctypes.create_unicode_buffer(n + 1)
+                user32.GetWindowTextW(hwnd, buf, n + 1)
+                title = buf.value.lower()
+                if "zoom" in title:
+                    found.append(hwnd)
+        return True
+
+    user32.EnumWindows(_enum, 0)
+    if not found:
+        return False
+    user32.SetForegroundWindow(found[0])
+    return True
+
+
+def _window_title_contains(needle):
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def _enum(hwnd, _lp):
+        if user32.IsWindowVisible(hwnd):
+            n = user32.GetWindowTextLengthW(hwnd)
+            if n:
+                buf = ctypes.create_unicode_buffer(n + 1)
+                user32.GetWindowTextW(hwnd, buf, n + 1)
+                if needle in buf.value.lower():
+                    found.append(hwnd)
+        return True
+
+    user32.EnumWindows(_enum, 0)
+    return found[0] if found else None
+
+
+def _focus_powerpoint():
+    hwnd = _window_title_contains("powerpoint")
+    if not hwnd:
+        return False
+    user32.SetForegroundWindow(hwnd)
+    return True
+
+
+def _focus_teams():
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def _enum(hwnd, _lp):
+        if user32.IsWindowVisible(hwnd):
+            n = user32.GetWindowTextLengthW(hwnd)
+            if n:
+                buf = ctypes.create_unicode_buffer(n + 1)
+                user32.GetWindowTextW(hwnd, buf, n + 1)
+                title = buf.value.lower()
+                if "microsoft teams" in title or title.endswith(" | teams") or title == "teams":
+                    found.append(hwnd)
+        return True
+
+    user32.EnumWindows(_enum, 0)
+    if not found:
+        return False
+    user32.SetForegroundWindow(found[0])
+    return True
 
 
 def _toggle_dark_mode():
@@ -178,7 +288,24 @@ def run_action(argv):
             return False, "app not found"
         os.startfile(target)
     elif kind == "keys":
-        _press(KEYS[value])
+        if value in ZOOM_SLIDE_KEYS:
+            if not _window_title_contains("zoom"):
+                return False, "Zoom is not running"
+            _focus_powerpoint()
+            time.sleep(0.15)
+            _press(ZOOM_SLIDE_KEYS[value])
+        elif value in ZOOM_CHORDS:
+            if not _focus_zoom():
+                return False, "Zoom is not running"
+            time.sleep(0.15)
+            _press_chord(ZOOM_CHORDS[value])
+        elif value in TEAMS_CHORDS:
+            if not _focus_teams():
+                return False, "Teams is not running"
+            time.sleep(0.15)
+            _press_chord(TEAMS_CHORDS[value])
+        else:
+            _press(KEYS[value])
     elif kind == "toggle_dark_mode":
         _toggle_dark_mode()
     elif kind == "lock_screen":
