@@ -1833,6 +1833,7 @@ class Handler(BaseHTTPRequestHandler):
                 "host": "%s:%d" % (ip, port),
                 "local_pair_url": ("http://%s:%d/pair?token=%s" % (mdns, port, TOKEN)) if mdns else None,
                 "local_host": ("%s:%d" % (mdns, port)) if mdns else None,
+                "pair_code": ensure_pair_code(rewrite=True),
             })
         return self.json_error(404, "not found")
 

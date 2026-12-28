@@ -80,6 +80,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .emojis button{padding:4px 6px;font-size:18px}
 #qr{background:#fff;padding:12px;border-radius:14px;display:inline-block}
 #qr svg{display:block;width:240px;height:240px}
+#pairCode{display:inline-block;font-size:32px;letter-spacing:.22em;font-weight:800;margin:4px 0 0;color:var(--txt);background:var(--card2);border:1px solid var(--hair);border-radius:16px;padding:8px 24px}
 .preview-logo{max-width:96px;max-height:96px;border-radius:18px;display:block;margin:8px 0;background:#0b0f14}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
 #msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1f2937;border:1px solid var(--line);padding:10px 18px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none}
@@ -163,6 +164,8 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
       <div id="qr"></div>
       <p class="muted"><span data-i18n="pairDesc">Scan with your phone camera (same Wi-Fi). Address:</span> <span id="pairHost" dir="ltr"></span></p>
       <p class="muted" data-i18n="pairWarn">This QR code contains your access key. Do not screenshot or share it.</p>
+      <p class="muted" data-i18n="pairCodeLabel">Home Screen pairing code</p>
+      <p id="pairCode" dir="ltr"></p>
     </section>
 
     <section class="card">
@@ -260,7 +263,7 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
     uploadLogo:'העלה לוגו', removeLogo:'הסר לוגו', logoHint:'PNG, JPEG או WebP עד 1MB', saveSettings:'שמור מיתוג ותצוגה',
     layoutTitle:'פריסת רשת ותצוגה', columns:'עמודות', buttonScale:'גודל כפתורים', scaleCompact:'קומפקטי', scaleNormal:'רגיל', scaleLarge:'גדול',
     oledAfter:'שומר מסך OLED אחרי', saverOff:'כבוי', saver1:'דקה', saver3:'3 דקות', saver5:'5 דקות',
-    pairTitle:'צימוד הטלפון', pairLocal:'שם המחשב (.local)', pairIp:'כתובת IP', pairDesc:'סרוק עם מצלמת הטלפון (אותה רשת Wi-Fi). כתובת:', pairWarn:'הקוד מכיל את מפתח הגישה. אל תצלם ואל תשתף אותו.',
+    pairTitle:'צימוד הטלפון', pairLocal:'שם המחשב (.local)', pairIp:'כתובת IP', pairDesc:'סרוק עם מצלמת הטלפון (אותה רשת Wi-Fi). כתובת:', pairWarn:'הקוד מכיל את מפתח הגישה. אל תצלם ואל תשתף אותו.', pairCodeLabel:'קוד צימוד לאפליקציית מסך הבית',
     previewTitle:'תצוגה מקדימה בטלפון', modeRemote:'שלט', modeDash:'לוח נתונים', layout:'פריסה',
     previewNote:'פאנל הטלפון האמיתי בגודל 375 × 667. שינויים שנשמרו מופיעים כאן ובטלפונים המצומדים. הלוגו מוצג בפאנל. הכותרת וכותרת המשנה מוצגות בפריסת לוח נתונים. המתג קובע גם את הפריסה בדפדפן הזה; כל טלפון שומר פריסה משלו.',
     security:'אבטחה', rotateNote:'איפוס המפתח מנתק את כל הטלפונים המצומדים. צריך לסרוק מחדש את קוד ה-QR.', rotateBtn:'אפס מפתח ונתק את כל המכשירים',
@@ -298,7 +301,7 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
     uploadLogo:'Upload logo', removeLogo:'Remove logo', logoHint:'PNG, JPEG or WebP up to 1MB', saveSettings:'Save branding & display',
     layoutTitle:'Grid layout & display', columns:'Columns', buttonScale:'Button size', scaleCompact:'Compact', scaleNormal:'Normal', scaleLarge:'Large',
     oledAfter:'OLED screensaver after', saverOff:'Off', saver1:'1 minute', saver3:'3 minutes', saver5:'5 minutes',
-    pairTitle:'Pair your phone', pairLocal:'Computer name (.local)', pairIp:'IP', pairDesc:'Scan with your phone camera (same Wi-Fi). Address:', pairWarn:'This QR code contains your access key. Do not screenshot or share it.',
+    pairTitle:'Pair your phone', pairLocal:'Computer name (.local)', pairIp:'IP', pairDesc:'Scan with your phone camera (same Wi-Fi). Address:', pairWarn:'This QR code contains your access key. Do not screenshot or share it.', pairCodeLabel:'Home Screen pairing code',
     previewTitle:'Phone preview', modeRemote:'Remote', modeDash:'Dashboard', layout:'Layout',
     previewNote:'The real phone panel at 375 × 667. Saved changes appear here and on paired phones. The logo shows on the panel. Title and subtitle show in the Dashboard layout. The switch also sets the layout in this browser; each phone keeps its own.',
     security:'Security', rotateNote:'Resetting the key disconnects all paired phones. You will need to scan the QR code again.', rotateBtn:'Reset key & disconnect all devices',
@@ -425,6 +428,7 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
       if (b.dataset.rail === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     renderSide();
+    if (name === 'pair') api('GET', '/api/admin/pairing').then(function(r){ if (r.status === 200) $('pairCode').textContent = r.body.pair_code || ''; });
   }
   Array.prototype.forEach.call(document.querySelectorAll('[data-rail]'), function(b){ b.onclick = function(){ showView(b.dataset.rail); }; });
   $('foldRail').onclick = function(){
@@ -630,6 +634,7 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
     api('GET', '/api/admin/pairing').then(function(r){
       if (r.status !== 200) return;
       var b = r.body;
+      $('pairCode').textContent = b.pair_code || '';
       if (b.local_pair_url){
         $('pairMode').hidden = false;
         $('pairLocal').className = 'small primary';

@@ -1348,6 +1348,29 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(hdrs.get("Content-Type"), "image/png")
         self.assertTrue(body.startswith(b"\x89PNG\r\n\x1a\n"))
 
+    def test_03b_studio_shows_home_screen_pair_code(self):
+        code, _, body = self.admin("GET", "/api/admin/pairing")
+        self.assertEqual(code, 200)
+        pair_code = json.loads(body).get("pair_code") or ""
+        self.assertRegex(pair_code, r"^[A-Z2-9]{8}$")
+        r = urllib.request.Request(self.base + "/pair-code", data=("code=" + pair_code).encode(), method="POST",
+                                   headers={"Content-Type": "application/x-www-form-urlencoded"})
+
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        try:
+            resp = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect).open(r, timeout=10)
+            code, hdrs = resp.status, dict(resp.headers)
+        except urllib.error.HTTPError as e:
+            code, hdrs = e.code, dict(e.headers)
+            e.close()
+        self.assertEqual(code, 303)
+        self.assertIn("dp_session=", hdrs.get("Set-Cookie", ""))
+        code, _, body = self.admin("GET", "/studio")
+        self.assertEqual(code, 200)
+        self.assertIn(b'id="pairCode"', body)
+
     # ---- logo
     def test_04_logo_validation(self):
         png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
