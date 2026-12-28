@@ -1342,17 +1342,19 @@ def write_pair_file(port):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pair ShortPal</title>
 <style>
- body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b0f14;color:#e6edf3;display:flex;flex-direction:column;align-items:center;padding:32px}
- h1{font-size:24px;margin:0 0 8px} p{color:#9aa7b4;max-width:520px;text-align:center;line-height:1.5}
- #qr{background:#fff;padding:18px;border-radius:16px;margin:14px 0} #qr svg{display:block;width:320px;height:320px}
- code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px}
+ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b0f14;color:#e6edf3;display:flex;flex-direction:column;align-items:center;margin:0;padding:32px 16px}
+ body::before{content:"";position:fixed;left:0;right:0;top:0;height:320px;z-index:-1;background:radial-gradient(ellipse 60% 70% at 50% -10%,rgba(56,139,253,.26),rgba(56,139,253,.07) 42%,transparent 72%)}
+ h1{font-size:24px;margin:0 0 8px} p{color:#9aa7b4;max-width:520px;text-align:center;line-height:1.5;margin:8px 0}
+ #qr{background:#fff;padding:16px;border-radius:24px;margin:16px 0;box-shadow:0 16px 40px rgba(0,0,0,.45)} #qr svg{display:block;width:320px;height:320px}
+ code{direction:ltr;unicode-bidi:embed;background:#151b23;padding:2px 8px;border-radius:8px}
  .warn{color:#f0b429;font-size:14px}
- .mode{display:flex;gap:8px;margin-top:8px}
- .mode button{font:inherit;font-size:13px;background:#161b22;color:#9aa7b4;border:1px solid #263140;border-radius:999px;padding:6px 14px;cursor:pointer}
- .mode button.on{background:#388bfd;border-color:#388bfd;color:#fff;font-weight:700}
- a.studio{display:inline-block;margin-top:14px;background:#388bfd;color:#fff;text-decoration:none;font-weight:700;font-size:18px;padding:14px 26px;border-radius:14px}
- .logo{width:72px;height:72px;border-radius:18px;display:block;margin:0 0 12px}
- .code{font-size:32px;letter-spacing:.22em;font-weight:800;margin:8px 0 0;direction:ltr}
+ .mode{display:flex;gap:4px;margin-top:16px;padding:4px;border-radius:16px;background:#151b23;border:1px solid #263140}
+ .mode[hidden]{display:none}
+ .mode button{font:inherit;font-size:13px;background:none;color:#9aa7b4;border:0;border-radius:8px;min-height:40px;padding:0 16px;cursor:pointer}
+ .mode button.on{background:#388bfd;color:#fff;font-weight:700}
+ a.studio{display:inline-block;margin-top:16px;background:#388bfd;color:#fff;text-decoration:none;font-weight:700;font-size:18px;padding:16px 24px;border-radius:16px}
+ .logo{width:72px;height:72px;border-radius:18px;display:block;margin:0 0 16px}
+ .code{font-size:32px;letter-spacing:.22em;font-weight:800;margin:8px 0 0;direction:ltr;color:#e6edf3;background:rgba(21,27,35,.9);border:1px solid rgba(230,237,243,.14);border-radius:16px;padding:8px 24px}
 </style></head><body>
 <img class="logo" src="http://127.0.0.1:__PORT__/icon-180.png" alt="">
 <h1 id="tTitle">Pair your phone</h1>
@@ -1429,14 +1431,27 @@ def write_pair_file(port):
 
 
 # ---------------------------------------------------------------- HTTP
+# Shared look for the small server-rendered pages: dark card under a soft screen glow.
+PAGE_STYLE = (
+    "body{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;"
+    "align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}"
+    "body::before{content:\"\";position:fixed;left:0;right:0;top:0;height:320px;z-index:-1;"
+    "background:radial-gradient(ellipse 80% 70% at 50% -10%,rgba(56,139,253,.26),rgba(56,139,253,.07) 42%,transparent 72%)}"
+    ".c{max-width:420px;text-align:center;background:rgba(21,27,35,.9);border:1px solid rgba(230,237,243,.14);border-radius:24px;padding:32px 24px;box-shadow:0 16px 40px rgba(0,0,0,.45)}"
+    "h1{font-size:22px;margin:0 0 16px}p{color:#9aa7b4;line-height:1.6;margin:0 0 16px}"
+    "code{direction:ltr;unicode-bidi:embed;background:#0b0f14;padding:2px 8px;border-radius:8px;color:#e6edf3}"
+    ".lock{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 16px}"
+    "form{margin-top:24px;display:grid;gap:8px}label{font-size:13px;color:#9aa7b4}"
+    "input{font:inherit;font-size:22px;letter-spacing:.18em;text-align:center;text-transform:uppercase;background:#0b0f14;color:#e6edf3;border:1px solid #263140;border-radius:16px;padding:16px;min-width:0}"
+    "button{font:inherit;font-weight:700;background:#388bfd;color:#fff;border:0;border-radius:16px;min-height:48px;padding:0 16px}"
+)
+
 LOCKED_PAGE = """<!doctype html>
 <html lang="en" dir="ltr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f14">
 <title>ShortPal</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:380px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}.lock{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 12px}
-form{margin-top:18px;display:grid;gap:8px}label{font-size:13px;color:#9aa7b4}input{font:inherit;font-size:22px;letter-spacing:.18em;text-align:center;text-transform:uppercase;background:#161b22;color:#e6edf3;border:1px solid #263140;border-radius:12px;padding:12px}button{font:inherit;font-weight:700;background:#388bfd;color:#fff;border:0;border-radius:12px;padding:12px}</style></head>
+<style>__STYLE__</style></head>
 <body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>Panel locked</h1>
 <p>To pair this device, open <b>pair.html</b> in <code>__HOME__</code> on your computer and scan the QR code with your phone camera.</p>
 <p>The Home Screen app does not share the Safari login. Open ShortPal from the Home Screen and enter the pairing code shown on the computer.</p>
@@ -1452,9 +1467,7 @@ LOCKED_PAGE_HE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f14">
 <title>ShortPal</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:380px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}.lock{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 12px}
-form{margin-top:18px;display:grid;gap:8px}label{font-size:13px;color:#9aa7b4}input{font:inherit;font-size:22px;letter-spacing:.18em;text-align:center;text-transform:uppercase;background:#161b22;color:#e6edf3;border:1px solid #263140;border-radius:12px;padding:12px}button{font:inherit;font-weight:700;background:#388bfd;color:#fff;border:0;border-radius:12px;padding:12px}</style></head>
+<style>__STYLE__</style></head>
 <body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>הפאנל נעול</h1>
 <p>כדי לחבר את המכשיר הזה, פתח במחשב את הקובץ <b>pair.html</b> שבתיקייה ‎<code>__HOME__</code> וסרוק את קוד ה-QR במצלמת הטלפון.</p>
 <p>אפליקציית מסך הבית לא משתפת את החיבור של Safari. פתח את ShortPal ממסך הבית והזן את קוד הצימוד שמופיע במחשב.</p>
@@ -1478,9 +1491,8 @@ STUDIO_UNAUTHORIZED_PAGE = """<!doctype html>
 <html lang="en" dir="ltr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ShortPal Studio</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}</style></head>
-<body><div class="c"><img src="/icon-180.png" alt="" width="72" height="72" style="border-radius:18px;margin-bottom:12px"><h1>Open Studio from the pairing page</h1>
+<style>__STYLE__</style></head>
+<body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>Open Studio from the pairing page</h1>
 <p>Open the local pairing page on your computer and click "Open local Studio editor":</p>
 <p><code>open __HOME__/pair.html</code></p>
 <p>Or in the terminal: <code>shortpal studio</code></p></div></body></html>"""
@@ -1489,9 +1501,8 @@ STUDIO_UNAUTHORIZED_PAGE_HE = """<!doctype html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ShortPal Studio</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}</style></head>
-<body><div class="c"><img src="/icon-180.png" alt="" width="72" height="72" style="border-radius:18px;margin-bottom:12px"><h1>צריך להיכנס ל-Studio דרך דף הצימוד</h1>
+<style>__STYLE__</style></head>
+<body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>צריך להיכנס ל-Studio דרך דף הצימוד</h1>
 <p>פתח במחשב את דף הצימוד ולחץ על ״פתח פאנל עריכה מקומי״:</p>
 <p><code>open __HOME__/pair.html</code></p>
 <p>או בטרמינל: <code>shortpal studio</code></p></div></body></html>"""
@@ -1500,18 +1511,16 @@ STUDIO_FORBIDDEN_PAGE = """<!doctype html>
 <html lang="en" dir="ltr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ShortPal Studio</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}</style></head>
-<body><div class="c"><img src="/icon-180.png" alt="" width="72" height="72" style="border-radius:18px;margin-bottom:12px"><h1>Studio is only available on this computer</h1>
+<style>__STYLE__</style></head>
+<body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>Studio is only available on this computer</h1>
 <p>The local editor cannot be opened from a phone or another device on the network.</p></div></body></html>"""
 
 STUDIO_FORBIDDEN_PAGE_HE = """<!doctype html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ShortPal Studio</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}</style></head>
-<body><div class="c"><img src="/icon-180.png" alt="" width="72" height="72" style="border-radius:18px;margin-bottom:12px"><h1>Studio זמין רק על המחשב עצמו</h1>
+<style>__STYLE__</style></head>
+<body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>Studio זמין רק על המחשב עצמו</h1>
 <p>אי אפשר לפתוח את פאנל העריכה מהטלפון או ממכשיר אחר ברשת.</p></div></body></html>"""
 
 
@@ -1524,7 +1533,7 @@ def home_label():
 
 
 def with_home(page):
-    return page.replace("__HOME__", home_label())
+    return page.replace("__STYLE__", PAGE_STYLE).replace("__HOME__", home_label())
 
 
 def prefers_hebrew(accept_language):
@@ -1786,7 +1795,7 @@ class Handler(BaseHTTPRequestHandler):
         he = prefers_hebrew(self.headers.get("Accept-Language"))
         if not is_loopback(self.client_address[0]):
             if wants_html:
-                return self.send_bytes(403, STUDIO_FORBIDDEN_PAGE_HE if he else STUDIO_FORBIDDEN_PAGE, "text/html; charset=utf-8",
+                return self.send_bytes(403, with_home(STUDIO_FORBIDDEN_PAGE_HE if he else STUDIO_FORBIDDEN_PAGE), "text/html; charset=utf-8",
                                        {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'"})
             return self.json_error(403, "studio is available only on this computer")
         if not self.is_authed():
