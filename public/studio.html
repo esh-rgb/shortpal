@@ -5,12 +5,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <title>ShortPal Studio</title>
 <style>
 :root{--bg:#0b0f14;--card:#151b23;--card2:#1c242e;--line:#263140;--txt:#e6edf3;--muted:#8b98a5;--green:#2ea043;--red:#da3633;--amber:#d29922;--blue:#388bfd}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:20px}
 header{display:flex;align-items:center;justify-content:space-between;max-width:1280px;margin:0 auto 16px}
+.brandhead{display:flex;align-items:center;gap:12px}
+.brandhead img{width:40px;height:40px;border-radius:10px;background:#0b0f14}
 h1{font-size:22px;margin:0}
 .muted{color:var(--muted);font-size:13px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;max-width:1280px;margin:0 auto}
@@ -58,7 +62,7 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
 </head>
 <body>
 <header>
-  <div><h1>ShortPal Studio</h1><div class="muted" data-i18n="studioSub">Local editor · available only on this computer</div></div>
+  <div class="brandhead"><img src="/icon-180.png" alt=""><div><h1>ShortPal Studio</h1><div class="muted" data-i18n="studioSub">Local editor · available only on this computer</div></div></div>
   <div class="muted" id="ver"></div>
 </header>
 
@@ -83,7 +87,7 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
       <label data-i18n="accentColor">Accent color</label>
       <div class="palette" id="accentPalette"></div>
       <label data-i18n="logo">Logo</label>
-      <img id="logoPreview" class="preview-logo" alt="" hidden>
+      <img id="logoPreview" class="preview-logo" src="/icon-180.png" alt="">
       <div class="bar">
         <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp">
         <button id="uploadLogo" data-i18n="uploadLogo">Upload logo</button>
@@ -109,7 +113,7 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
       <h2 data-i18n="previewTitle">Phone preview</h2>
       <div class="seg" role="group" aria-label="Layout"><button type="button" id="pvRemote" data-i18n="modeRemote" aria-pressed="true">Remote</button><button type="button" id="pvDash" data-i18n="modeDash" aria-pressed="false">Dashboard</button></div>
       <div class="phone"><iframe id="pv" src="/" title="Phone preview" tabindex="-1"></iframe></div>
-      <p class="muted" data-i18n="previewNote">The real phone panel at 375 × 667. Saved changes appear here and on paired phones. Title and logo show in the Dashboard layout. The switch also sets the layout in this browser; each phone keeps its own.</p>
+      <p class="muted" data-i18n="previewNote">The real phone panel at 375 × 667. Saved changes appear here and on paired phones. The logo shows on the panel. Title and subtitle show in the Dashboard layout. The switch also sets the layout in this browser; each phone keeps its own.</p>
     </section>
 
     <section class="card" style="text-align:center">
@@ -189,7 +193,7 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
     oledAfter:'שומר מסך OLED אחרי', saverOff:'כבוי', saver1:'דקה', saver3:'3 דקות', saver5:'5 דקות',
     pairTitle:'צימוד הטלפון', pairLocal:'שם המחשב (.local)', pairIp:'כתובת IP', pairDesc:'סרוק עם מצלמת הטלפון (אותה רשת Wi-Fi). כתובת:', pairWarn:'הקוד מכיל את מפתח הגישה. אל תצלם ואל תשתף אותו.',
     previewTitle:'תצוגה מקדימה בטלפון', modeRemote:'שלט', modeDash:'לוח נתונים', layout:'פריסה',
-    previewNote:'פאנל הטלפון האמיתי בגודל 375 × 667. שינויים שנשמרו מופיעים כאן ובטלפונים המצומדים. הכותרת והלוגו מוצגים בפריסת לוח נתונים. המתג קובע גם את הפריסה בדפדפן הזה; כל טלפון שומר פריסה משלו.',
+    previewNote:'פאנל הטלפון האמיתי בגודל 375 × 667. שינויים שנשמרו מופיעים כאן ובטלפונים המצומדים. הלוגו מוצג בפאנל. הכותרת וכותרת המשנה מוצגות בפריסת לוח נתונים. המתג קובע גם את הפריסה בדפדפן הזה; כל טלפון שומר פריסה משלו.',
     security:'אבטחה', rotateNote:'איפוס המפתח מנתק את כל הטלפונים המצומדים. צריך לסרוק מחדש את קוד ה-QR.', rotateBtn:'אפס מפתח ונתק את כל המכשירים',
     dlgButton:'כפתור', label:'תווית', group:'קבוצה', action:'פעולה',
     act_open_app:'פתיחת אפליקציה', act_open_url:'פתיחת קישור (http/https)', act_whatsapp:'WhatsApp', act_mailto:'שליחת מייל',
@@ -217,7 +221,7 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
     oledAfter:'OLED screensaver after', saverOff:'Off', saver1:'1 minute', saver3:'3 minutes', saver5:'5 minutes',
     pairTitle:'Pair your phone', pairLocal:'Computer name (.local)', pairIp:'IP', pairDesc:'Scan with your phone camera (same Wi-Fi). Address:', pairWarn:'This QR code contains your access key. Do not screenshot or share it.',
     previewTitle:'Phone preview', modeRemote:'Remote', modeDash:'Dashboard', layout:'Layout',
-    previewNote:'The real phone panel at 375 × 667. Saved changes appear here and on paired phones. Title and logo show in the Dashboard layout. The switch also sets the layout in this browser; each phone keeps its own.',
+    previewNote:'The real phone panel at 375 × 667. Saved changes appear here and on paired phones. The logo shows on the panel. Title and subtitle show in the Dashboard layout. The switch also sets the layout in this browser; each phone keeps its own.',
     security:'Security', rotateNote:'Resetting the key disconnects all paired phones. You will need to scan the QR code again.', rotateBtn:'Reset key & disconnect all devices',
     dlgButton:'Button', label:'Label', group:'Group', action:'Action',
     act_open_app:'Open app', act_open_url:'Open link (http/https)', act_whatsapp:'WhatsApp', act_mailto:'Send email',
@@ -420,8 +424,9 @@ html[dir="rtl"] .phone iframe{transform-origin:100% 0}
   }
   function showLogo(v){
     var img = $('logoPreview');
-    if (v){ img.src = '/api/logo?v=' + encodeURIComponent(v); img.hidden = false; }
-    else { img.hidden = true; img.removeAttribute('src'); }
+    if (v){ img.src = '/api/logo?v=' + encodeURIComponent(v); }
+    else { img.src = '/icon-180.png'; }
+    img.hidden = false;
   }
   function saveConfig(part){
     api('PUT', '/api/admin/config', part).then(function(r){

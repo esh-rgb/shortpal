@@ -35,7 +35,8 @@ html[dir="rtl"] .clock .time,html[dir="rtl"] .hostline{text-align:right}
 .mini:active,.seg button:active,.iconbtn:active{filter:brightness(1.35)}
 .mini.stale{color:#f0b429;border-color:rgba(210,153,34,.45)}
 body.mode-remote header.top{position:sticky;top:0;z-index:20;background:var(--bg);margin:calc(-1 * env(safe-area-inset-top) - 12px) -14px 12px;padding:calc(env(safe-area-inset-top) + 12px) 14px 10px}
-body.mode-remote .brand,body.mode-remote .clock .date,body.mode-remote .clock .csub,body.mode-remote .chip .cl,body.mode-remote #boardSec>h2{display:none}
+body.mode-remote .brand h1,body.mode-remote .brand .sub,body.mode-remote .clock .date,body.mode-remote .clock .csub,body.mode-remote .chip .cl,body.mode-remote #boardSec>h2{display:none}
+body.mode-remote .brand img{width:32px;height:32px;border-radius:8px}
 body.mode-remote .clock .time{font-size:22px}
 body.mode-dash header.top{flex-wrap:wrap}
 body.mode-dash .brand{order:1}
@@ -176,7 +177,7 @@ body.saver #dim{opacity:.45}
 </head>
 <body class="cols-2 scale-normal mode-remote">
 <header class="top">
-  <div class="brand"><img id="logo" alt="" hidden><div><h1 id="title">ShortPal</h1><div class="sub" id="subtitle" hidden></div></div></div>
+  <div class="brand"><img id="logo" src="/icon-180.png" alt=""><div><h1 id="title">ShortPal</h1><div class="sub" id="subtitle" hidden></div></div></div>
   <div class="clock"><div class="time" id="clock">--:--</div><div class="date" id="date"></div><div class="csub" id="claudeSub"></div></div>
   <div class="hright">
     <span class="chip" id="claudeChip"><span class="sdot idle" id="claudeDot"></span><span class="cl">Claude</span><span id="claudeState">—</span></span>
@@ -586,8 +587,9 @@ body.saver #dim{opacity:.45}
     document.body.classList.add('cols-' + cols);
     document.body.classList.add('scale-' + (['compact', 'normal', 'large'].indexOf(c.scale) >= 0 ? c.scale : 'normal'));
     var img = $('logo');
-    if (c.logo){ img.src = '/api/logo?v=' + encodeURIComponent(c.logo); img.hidden = false; }
-    else { img.hidden = true; img.removeAttribute('src'); }
+    if (c.logo){ img.src = '/api/logo?v=' + encodeURIComponent(c.logo); }
+    else { img.src = '/icon-180.png'; }
+    img.hidden = false;
     boardLayoutSig = cols + '|' + c.scale;
     boardSig = '';
     renderBoard(lastButtons);

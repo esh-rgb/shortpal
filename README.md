@@ -155,8 +155,9 @@ Two layouts, chosen per phone under **Display settings → Layout**:
 - **Remote** (default): the button board fills the screen. A slim bar on top keeps the time, the Claude Code state
   and CPU/RAM; tap the CPU/RAM chip to scroll to the full stats and the activity feed below the board.
 - **Dashboard**: title, a large clock and the Claude Code status on top, then stat cards (CPU and RAM rings,
-  a CPU sparkline), then the button board. The panel title, subtitle and logo from Studio show in this layout;
-  Remote keeps the bar minimal and shows the title only as the browser tab name.
+  a CPU sparkline), then the button board. The panel title and subtitle from Studio show in this layout.
+  The default ShortPal logo, or a logo uploaded in Studio, shows on both layouts. Remote keeps the bar
+  minimal and shows the title only as the browser tab name.
 
 If the connection drops, the CPU/RAM chip in the Remote bar reads **Disconnected**.
 

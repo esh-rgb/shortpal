@@ -996,7 +996,9 @@ def write_pair_file(port):
  .mode button{font:inherit;font-size:13px;background:#161b22;color:#9aa7b4;border:1px solid #263140;border-radius:999px;padding:6px 14px;cursor:pointer}
  .mode button.on{background:#388bfd;border-color:#388bfd;color:#fff;font-weight:700}
  a.studio{display:inline-block;margin-top:14px;background:#388bfd;color:#fff;text-decoration:none;font-weight:700;font-size:18px;padding:14px 26px;border-radius:14px}
+ .logo{width:72px;height:72px;border-radius:18px;display:block;margin:0 0 12px}
 </style></head><body>
+<img class="logo" src="http://127.0.0.1:__PORT__/icon-180.png" alt="">
 <h1 id="tTitle">Pair your phone</h1>
 <p id="tDesc">Scan this QR code with your phone camera (on the same Wi-Fi). To keep it on your Home Screen: on iPhone, Share → "Add to Home Screen"; on Android, Chrome menu ⋮ → "Add to Home screen".</p>
 <div class="mode" id="modeBar" hidden>
@@ -1052,6 +1054,7 @@ def write_pair_file(port):
     html = html.replace("__LOCAL_URL__", json.dumps(local_url))
     html = html.replace("__LOCAL_HOST__", json.dumps(("%s:%d" % (mdns, port)) if mdns else None))
     html = html.replace("__HOST__", ("%s:%d" % (mdns, port)) if mdns else ("%s:%d" % (ip, port)))
+    html = html.replace("__PORT__", str(port))
     studio_url = "http://127.0.0.1:%d/pair?token=%s&next=/studio" % (port, TOKEN)
     html = html.replace("__STUDIO__", studio_url.replace("&", "&amp;").replace('"', "&quot;"))
     path = os.path.join(HOME, "pair.html")
@@ -1072,8 +1075,8 @@ LOCKED_PAGE = """<!doctype html>
 <meta name="theme-color" content="#0b0f14">
 <title>ShortPal</title>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:380px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}.lock{font-size:48px}</style></head>
-<body><div class="c"><div class="lock">🔒</div><h1>Panel locked</h1>
+.c{max-width:380px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}.lock{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 12px}</style></head>
+<body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>Panel locked</h1>
 <p>To pair this device, open <b>pair.html</b> in <code>~/.shortpal</code> on your computer and scan the QR code with your phone camera.</p></div></body></html>"""
 
 LOCKED_PAGE_HE = """<!doctype html>
@@ -1082,8 +1085,8 @@ LOCKED_PAGE_HE = """<!doctype html>
 <meta name="theme-color" content="#0b0f14">
 <title>ShortPal</title>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
-.c{max-width:380px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}.lock{font-size:48px}</style></head>
-<body><div class="c"><div class="lock">🔒</div><h1>הפאנל נעול</h1>
+.c{max-width:380px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}.lock{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 12px}</style></head>
+<body><div class="c"><img class="lock" src="/icon-180.png" alt=""><h1>הפאנל נעול</h1>
 <p>כדי לחבר את המכשיר הזה, פתח במחשב את הקובץ <b>pair.html</b> שבתיקייה ‎<code>~/.shortpal</code> וסרוק את קוד ה-QR במצלמת הטלפון.</p></div></body></html>"""
 
 STATIC = {
@@ -1101,7 +1104,7 @@ STUDIO_UNAUTHORIZED_PAGE = """<!doctype html>
 <title>ShortPal Studio</title>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
 .c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}</style></head>
-<body><div class="c"><div style="font-size:48px">🔒</div><h1>Open Studio from the pairing page</h1>
+<body><div class="c"><img src="/icon-180.png" alt="" width="72" height="72" style="border-radius:18px;margin-bottom:12px"><h1>Open Studio from the pairing page</h1>
 <p>Open the local pairing page on your computer and click "Open local Studio editor":</p>
 <p><code>open ~/.shortpal/pair.html</code></p>
 <p>Or in the terminal: <code>shortpal studio</code></p></div></body></html>"""
@@ -1112,7 +1115,7 @@ STUDIO_UNAUTHORIZED_PAGE_HE = """<!doctype html>
 <title>ShortPal Studio</title>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
 .c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}code{direction:ltr;unicode-bidi:embed;background:#161b22;padding:2px 6px;border-radius:6px;color:#e6edf3}</style></head>
-<body><div class="c"><div style="font-size:48px">🔒</div><h1>צריך להיכנס ל-Studio דרך דף הצימוד</h1>
+<body><div class="c"><img src="/icon-180.png" alt="" width="72" height="72" style="border-radius:18px;margin-bottom:12px"><h1>צריך להיכנס ל-Studio דרך דף הצימוד</h1>
 <p>פתח במחשב את דף הצימוד ולחץ על ״פתח פאנל עריכה מקומי״:</p>
 <p><code>open ~/.shortpal/pair.html</code></p>
 <p>או בטרמינל: <code>shortpal studio</code></p></div></body></html>"""
@@ -1123,7 +1126,7 @@ STUDIO_FORBIDDEN_PAGE = """<!doctype html>
 <title>ShortPal Studio</title>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
 .c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}</style></head>
-<body><div class="c"><div style="font-size:48px">⛔</div><h1>Studio is only available on this computer</h1>
+<body><div class="c"><img src="/icon-180.png" alt="" width="72" height="72" style="border-radius:18px;margin-bottom:12px"><h1>Studio is only available on this computer</h1>
 <p>The local editor cannot be opened from a phone or another device on the network.</p></div></body></html>"""
 
 STUDIO_FORBIDDEN_PAGE_HE = """<!doctype html>
@@ -1132,7 +1135,7 @@ STUDIO_FORBIDDEN_PAGE_HE = """<!doctype html>
 <title>ShortPal Studio</title>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0f14;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box}
 .c{max-width:460px;text-align:center}h1{font-size:22px}p{color:#9aa7b4;line-height:1.6}</style></head>
-<body><div class="c"><div style="font-size:48px">⛔</div><h1>Studio זמין רק על המחשב עצמו</h1>
+<body><div class="c"><img src="/icon-180.png" alt="" width="72" height="72" style="border-radius:18px;margin-bottom:12px"><h1>Studio זמין רק על המחשב עצמו</h1>
 <p>אי אפשר לפתוח את פאנל העריכה מהטלפון או ממכשיר אחר ברשת.</p></div></body></html>"""
 
 
@@ -1273,7 +1276,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.serve_static("index.html", "text/html; charset=utf-8", csp=True, embeddable=True)
             page = LOCKED_PAGE_HE if prefers_hebrew(self.headers.get("Accept-Language")) else LOCKED_PAGE
             return self.send_bytes(200, page, "text/html; charset=utf-8",
-                                   {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+                                   {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'"})
         if path.startswith("/api/admin/") and not is_loopback(self.client_address[0]):
             return self.json_error(403, "studio is available only on this computer")
         if path.startswith("/api/") or path == "/events":
@@ -1384,12 +1387,12 @@ class Handler(BaseHTTPRequestHandler):
         if not is_loopback(self.client_address[0]):
             if wants_html:
                 return self.send_bytes(403, STUDIO_FORBIDDEN_PAGE_HE if he else STUDIO_FORBIDDEN_PAGE, "text/html; charset=utf-8",
-                                       {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+                                       {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'"})
             return self.json_error(403, "studio is available only on this computer")
         if not self.is_authed():
             if wants_html:
                 return self.send_bytes(401, STUDIO_UNAUTHORIZED_PAGE_HE if he else STUDIO_UNAUTHORIZED_PAGE, "text/html; charset=utf-8",
-                                       {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+                                       {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'"})
             return self.json_error(401, "unauthorized")
         return self.serve_static("studio.html", "text/html; charset=utf-8", csp=True, frames=True)
 
